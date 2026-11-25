@@ -38,9 +38,10 @@ class XtreamCatalogViewModelTest {
     private lateinit var whitelist: WhitelistRepository
 
     private class FakeStore(c: XtreamCredentials?) : XtreamCredentialsStore {
-        override val credentials: StateFlow<XtreamCredentials?> = MutableStateFlow(c)
-        override fun save(credentials: XtreamCredentials) {}
-        override fun clear() {}
+        val state = MutableStateFlow(c)
+        override val credentials: StateFlow<XtreamCredentials?> = state
+        override fun save(credentials: XtreamCredentials) { state.value = credentials }
+        override fun clear() { state.value = null }
     }
 
     private val cats = listOf(
@@ -73,6 +74,34 @@ class XtreamCatalogViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.isConfigured).isFalse()
         coVerify(exactly = 0) { api.getSeriesCategories(any()) }
+    }
+
+    @Test
+    fun `connecting a server after opening the screen loads the catalog`() = runTest(testDispatcher) {
+        val store = FakeStore(null)
+        val vm = XtreamCatalogViewModel(store, api, whitelist, "p1")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.isConfigured).isFalse()
+
+        store.save(creds)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.isConfigured).isTrue()
+        assertThat(vm.uiState.value.categories).containsExactly(XtreamSeriesCategory("1", "Desenhos"))
+    }
+
+    @Test
+    fun `disconnecting clears the catalog and shows not configured`() = runTest(testDispatcher) {
+        val store = FakeStore(creds)
+        val vm = XtreamCatalogViewModel(store, api, whitelist, "p1")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.categories).isNotEmpty()
+
+        store.clear()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.isConfigured).isFalse()
+        assertThat(vm.uiState.value.categories).isEmpty()
     }
 
     @Test

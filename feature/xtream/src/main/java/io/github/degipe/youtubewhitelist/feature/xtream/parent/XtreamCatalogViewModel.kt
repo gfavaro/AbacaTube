@@ -12,12 +12,14 @@ import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamApiService
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamCategoryFilter
+import io.github.degipe.youtubewhitelist.core.xtream.XtreamCredentials
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamCredentialsStore
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamSeries
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamSeriesCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -51,7 +53,7 @@ class XtreamCatalogViewModel @AssistedInject constructor(
 
     init {
         observeWhitelist()
-        loadCategories()
+        observeCredentials()
     }
 
     fun retry() {
@@ -90,20 +92,44 @@ class XtreamCatalogViewModel @AssistedInject constructor(
 
     fun dismissMessage() = _uiState.update { it.copy(message = null) }
 
-    private fun loadCategories() {
-        val creds = store.credentials.value
-        if (creds == null) {
-            _uiState.update { it.copy(isConfigured = false, isLoading = false) }
-            return
-        }
-        _uiState.update { it.copy(isLoading = true, error = null) }
+    /** Reloads when the parent connects, changes or removes the server (e.g. via the settings screen). */
+    private fun observeCredentials() {
         viewModelScope.launch {
-            try {
-                val categories = XtreamCategoryFilter.filterSafe(api.getSeriesCategories(creds))
-                _uiState.update { it.copy(categories = categories, isLoading = false) }
-            } catch (e: IOException) {
-                _uiState.update { it.copy(isLoading = false, error = e.message ?: "Network error") }
+            store.credentials.collectLatest { creds ->
+                if (creds == null) {
+                    _uiState.value = XtreamCatalogUiState(
+                        isConfigured = false,
+                        isLoading = false,
+                        whitelistedSeriesIds = _uiState.value.whitelistedSeriesIds
+                    )
+                } else {
+                    loadCategories(creds)
+                }
             }
+        }
+    }
+
+    private fun loadCategories() {
+        val creds = store.credentials.value ?: return
+        viewModelScope.launch { loadCategories(creds) }
+    }
+
+    private suspend fun loadCategories(creds: XtreamCredentials) {
+        _uiState.update {
+            it.copy(
+                isConfigured = true,
+                isLoading = true,
+                error = null,
+                categories = emptyList(),
+                selectedCategory = null,
+                series = emptyList()
+            )
+        }
+        try {
+            val categories = XtreamCategoryFilter.filterSafe(api.getSeriesCategories(creds))
+            _uiState.update { it.copy(categories = categories, isLoading = false) }
+        } catch (e: IOException) {
+            _uiState.update { it.copy(isLoading = false, error = e.message ?: "Network error") }
         }
     }
 
