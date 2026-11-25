@@ -2,6 +2,7 @@ package io.github.degipe.youtubewhitelist.core.data.repository.impl
 
 import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
+import io.github.degipe.youtubewhitelist.core.common.model.XtreamWhitelistIds
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.YouTubeMetadata
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
@@ -342,5 +343,42 @@ class WhitelistRepositoryImplTest {
 
         assertThat(result).isInstanceOf(AppResult.Error::class.java)
         assertThat((result as AppResult.Error).message).contains("Already whitelisted")
+    }
+
+    // === addXtreamSeries ===
+
+    @Test
+    fun `addXtreamSeries stores namespaced id and series type`() = runTest(testDispatcher) {
+        coEvery { whitelistItemDao.findByYoutubeId("profile1", "xtream:series:99") } returns null
+        val slot = slot<WhitelistItemEntity>()
+        coEvery { whitelistItemDao.insert(capture(slot)) } returns Unit
+
+        val result = repository.addXtreamSeries("profile1", "99", "Bluey", "http://img/c.jpg")
+
+        assertThat(result).isInstanceOf(AppResult.Success::class.java)
+        val item = (result as AppResult.Success).data
+        assertThat(item.type).isEqualTo(WhitelistItemType.XTREAM_SERIES)
+        assertThat(item.youtubeId).isEqualTo("xtream:series:99")
+        assertThat(item.title).isEqualTo("Bluey")
+        assertThat(item.thumbnailUrl).isEqualTo("http://img/c.jpg")
+        assertThat(slot.captured.youtubeId).isEqualTo("xtream:series:99")
+    }
+
+    @Test
+    fun `addXtreamSeries rejects duplicates`() = runTest(testDispatcher) {
+        coEvery { whitelistItemDao.findByYoutubeId("profile1", "xtream:series:99") } returns
+            WhitelistItemEntity("x", "profile1", WhitelistItemType.XTREAM_SERIES, "xtream:series:99", "Bluey", "")
+
+        val result = repository.addXtreamSeries("profile1", "99", "Bluey", "")
+
+        assertThat(result).isEqualTo(AppResult.Error("Already whitelisted"))
+        coVerify(exactly = 0) { whitelistItemDao.insert(any()) }
+    }
+
+    @Test
+    fun `xtream series id helpers round trip`() {
+        assertThat(XtreamWhitelistIds.series("99")).isEqualTo("xtream:series:99")
+        assertThat(XtreamWhitelistIds.seriesIdOrNull("xtream:series:99")).isEqualTo("99")
+        assertThat(XtreamWhitelistIds.seriesIdOrNull("dQw4w9WgXcQ")).isNull()
     }
 }

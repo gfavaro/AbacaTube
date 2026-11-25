@@ -2,6 +2,7 @@ package io.github.degipe.youtubewhitelist.core.data.repository.impl
 
 import io.github.degipe.youtubewhitelist.core.common.di.IoDispatcher
 import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
+import io.github.degipe.youtubewhitelist.core.common.model.XtreamWhitelistIds
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.common.youtube.YouTubeContentType
 import io.github.degipe.youtubewhitelist.core.common.youtube.YouTubeUrlParser
@@ -83,6 +84,30 @@ class WhitelistRepositoryImpl @Inject constructor(
                 is YouTubeMetadata.Playlist -> metadata.channelTitle
                 is YouTubeMetadata.Channel -> null
             },
+            addedAt = System.currentTimeMillis()
+        )
+        whitelistItemDao.insert(item.toEntity())
+        AppResult.Success(item)
+    }
+
+    override suspend fun addXtreamSeries(
+        profileId: String,
+        seriesId: String,
+        title: String,
+        coverUrl: String
+    ): AppResult<WhitelistItem> = withContext(ioDispatcher) {
+        val whitelistId = XtreamWhitelistIds.series(seriesId)
+        if (whitelistItemDao.findByYoutubeId(profileId, whitelistId) != null) {
+            return@withContext AppResult.Error("Already whitelisted")
+        }
+        val item = WhitelistItem(
+            id = UUID.randomUUID().toString(),
+            kidProfileId = profileId,
+            type = WhitelistItemType.XTREAM_SERIES,
+            youtubeId = whitelistId,
+            title = title,
+            thumbnailUrl = coverUrl,
+            channelTitle = null,
             addedAt = System.currentTimeMillis()
         )
         whitelistItemDao.insert(item.toEntity())

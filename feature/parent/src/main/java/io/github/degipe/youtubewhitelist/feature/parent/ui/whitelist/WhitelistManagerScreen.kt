@@ -328,5 +328,6 @@ private fun WhitelistItemType.displayName(): String = when (this) {
     WhitelistItemType.CHANNEL -> "Channels"
     WhitelistItemType.VIDEO -> "Videos"
     WhitelistItemType.PLAYLIST -> "Playlists"
+    WhitelistItemType.XTREAM_SERIES -> "Series"
 }
 

@@ -9,6 +9,12 @@ interface WhitelistRepository {
     fun getItemsByProfile(profileId: String): Flow<List<WhitelistItem>>
     fun getItemsByProfileAndType(profileId: String, type: WhitelistItemType): Flow<List<WhitelistItem>>
     suspend fun addItemFromUrl(profileId: String, url: String): AppResult<WhitelistItem>
+    suspend fun addXtreamSeries(
+        profileId: String,
+        seriesId: String,
+        title: String,
+        coverUrl: String
+    ): AppResult<WhitelistItem>
     suspend fun removeItem(item: WhitelistItem)
     suspend fun isAlreadyWhitelisted(profileId: String, youtubeId: String): Boolean
     suspend fun getItemCount(profileId: String): Int

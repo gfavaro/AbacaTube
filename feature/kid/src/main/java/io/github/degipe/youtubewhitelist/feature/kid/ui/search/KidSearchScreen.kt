@@ -55,7 +55,8 @@ fun KidSearchScreen(
     onNavigateBack: () -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
-    onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit
+    onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
+    onXtreamSeriesClick: (whitelistId: String, title: String, thumbnailUrl: String) -> Unit = { _, _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -159,6 +160,7 @@ fun KidSearchScreen(
                                     WhitelistItemType.VIDEO -> onVideoClick(item.youtubeId, item.title, item.channelTitle)
                                     WhitelistItemType.CHANNEL -> onChannelClick(item.youtubeId, item.title, item.thumbnailUrl)
                                     WhitelistItemType.PLAYLIST -> onPlaylistClick(item.youtubeId, item.title, item.thumbnailUrl)
+                                    WhitelistItemType.XTREAM_SERIES -> onXtreamSeriesClick(item.youtubeId, item.title, item.thumbnailUrl)
                                 }
                             }
                         )
@@ -224,6 +226,7 @@ private fun SearchResultCard(
                         WhitelistItemType.CHANNEL -> "Channel"
                         WhitelistItemType.VIDEO -> item.channelTitle ?: "Video"
                         WhitelistItemType.PLAYLIST -> "Playlist"
+                        WhitelistItemType.XTREAM_SERIES -> "Series"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
