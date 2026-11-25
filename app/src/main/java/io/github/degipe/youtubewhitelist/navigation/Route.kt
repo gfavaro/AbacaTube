@@ -40,4 +40,5 @@ sealed interface Route {
     ) : Route
     @Serializable data object About : Route
     @Serializable data object XtreamSettings : Route
+    @Serializable data class XtreamCatalog(val profileId: String) : Route
 }

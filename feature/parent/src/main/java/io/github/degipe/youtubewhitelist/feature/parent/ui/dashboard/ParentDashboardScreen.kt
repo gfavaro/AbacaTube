@@ -65,7 +65,8 @@ fun ParentDashboardScreen(
     onExportImport: (parentAccountId: String) -> Unit,
     onCreateProfile: () -> Unit,
     onAbout: () -> Unit,
-    onXtreamSettings: () -> Unit = {}
+    onXtreamSettings: () -> Unit = {},
+    onBrowseSeries: (profileId: String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -118,6 +119,9 @@ fun ParentDashboardScreen(
                 onCreateProfile = onCreateProfile,
                 onAbout = onAbout,
                 onXtreamSettings = onXtreamSettings,
+                onBrowseSeries = {
+                    uiState.selectedProfileId?.let { onBrowseSeries(it) }
+                },
                 modifier = Modifier.padding(padding)
             )
         }
@@ -150,6 +154,7 @@ private fun DashboardContent(
     onCreateProfile: () -> Unit,
     onAbout: () -> Unit,
     onXtreamSettings: () -> Unit,
+    onBrowseSeries: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -200,6 +205,14 @@ private fun DashboardContent(
             title = "Browse YouTube",
             subtitle = "Browse YouTube and add content to the whitelist",
             onClick = onOpenBrowser,
+            enabled = uiState.selectedProfileId != null
+        )
+
+        ActionCard(
+            icon = Icons.Default.Search,
+            title = "Browse series",
+            subtitle = "Add series from your connected server to the whitelist",
+            onClick = onBrowseSeries,
             enabled = uiState.selectedProfileId != null
         )
 

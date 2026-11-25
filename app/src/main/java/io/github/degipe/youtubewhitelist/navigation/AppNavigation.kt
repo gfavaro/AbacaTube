@@ -36,6 +36,8 @@ import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsScree
 import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.whitelist.WhitelistManagerScreen
 import io.github.degipe.youtubewhitelist.feature.parent.ui.about.AboutScreen
+import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamCatalogScreen
+import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamCatalogViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamSettingsScreen
 import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamSettingsViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.whitelist.WhitelistManagerViewModel
@@ -328,7 +330,23 @@ fun AppNavigation(
                 },
                 onXtreamSettings = {
                     navController.navigate(Route.XtreamSettings)
+                },
+                onBrowseSeries = { profileId ->
+                    navController.navigate(Route.XtreamCatalog(profileId))
                 }
+            )
+        }
+
+        composable<Route.XtreamCatalog> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.XtreamCatalog>()
+            val viewModel: XtreamCatalogViewModel =
+                hiltViewModel<XtreamCatalogViewModel, XtreamCatalogViewModel.Factory> { factory ->
+                    factory.create(route.profileId)
+                }
+            XtreamCatalogScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(Route.XtreamSettings) }
             )
         }
 
