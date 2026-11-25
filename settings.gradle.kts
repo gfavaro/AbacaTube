@@ -28,6 +28,7 @@ include(":app")
 include(":feature:parent")
 include(":feature:kid")
 include(":feature:sleep")
+include(":feature:xtream")
 
 // Core modules
 include(":core:common")

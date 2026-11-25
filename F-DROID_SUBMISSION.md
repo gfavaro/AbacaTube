@@ -75,7 +75,7 @@ GPLv3
 
 **Build instructions:**
 ```
-JAVA_HOME=/path/to/jdk17 ./gradlew assembleRelease
+JAVA_HOME=/path/to/jdk17 ./gradlew assembleStoreRelease
 ```
 
 Requires `YOUTUBE_API_KEY` and `GOOGLE_CLIENT_ID` in `local.properties`.

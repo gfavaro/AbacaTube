@@ -1,4 +1,4 @@
-package io.github.degipe.youtubewhitelist.feature.parent.ui.xtream
+package io.github.degipe.youtubewhitelist.feature.xtream.parent
 
 import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.xtream.XtreamCredentials

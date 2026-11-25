@@ -55,7 +55,7 @@ fun KidHomeScreen(
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
-    onSeriesClick: (whitelistId: String, title: String, thumbnailUrl: String) -> Unit = { _, _, _ -> }
+    onSeriesClick: ((whitelistId: String, title: String, thumbnailUrl: String) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -218,7 +218,7 @@ private fun KidHomeContent(
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
-    onSeriesClick: (whitelistId: String, title: String, thumbnailUrl: String) -> Unit,
+    onSeriesClick: ((whitelistId: String, title: String, thumbnailUrl: String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -333,7 +333,7 @@ private fun KidHomeContent(
         }
 
         // Series section
-        if (uiState.series.isNotEmpty()) {
+        if (onSeriesClick != null && uiState.series.isNotEmpty()) {
             Text(
                 text = "Series",
                 style = MaterialTheme.typography.titleMedium

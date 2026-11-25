@@ -45,6 +45,15 @@ A free, open-source Android app that lets parents whitelist specific YouTube cha
    ./gradlew assembleDebug
    ```
 
+### Build flavors
+
+| Flavor | Use | Command |
+|--------|-----|---------|
+| `store` | Play Store, F-Droid and GitHub releases. No Xtream code, no cleartext HTTP. | `./gradlew assembleStoreRelease` |
+| `sideload` | Personal builds only. Adds an optional "Series source" that plays series from an Xtream Codes server you supply yourself (id `...sideload`). | `./gradlew assembleSideloadDebug` |
+
+F-Droid's build recipe must use `gradle: store`. Do not publish `sideload` builds.
+
 For detailed Google Cloud Console setup instructions (OAuth client, API key restrictions), see [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 
 ## Tech Stack

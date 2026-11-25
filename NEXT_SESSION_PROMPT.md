@@ -42,8 +42,8 @@ F-Droid RFP újra beadása a helyes repo-ba:
 - **Emulator AVD**: átállítva Play Store image-re (`google_apis_playstore`, Android 34)
 - **ADB path**: `/opt/homebrew/share/android-commandlinetools/platform-tools/adb`
 - **Build parancsok**:
-  - APK: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew assembleRelease`
-  - AAB: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew bundleRelease`
+  - APK: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew assembleStoreRelease`
+  - AAB: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ./gradlew bundleStoreRelease`
 - **GCP Project**: `youtubewhitelist-486917`
 - **Play Console fiók ID**: 4768413512690805008
 - **F-Droid repo-k**: `fdroid/rfp` (RFP), `fdroid/fdroiddata` (build recipes) — ne keverd össze!

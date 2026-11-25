@@ -1,4 +1,4 @@
-package io.github.degipe.youtubewhitelist.feature.kid.ui.xtream
+package io.github.degipe.youtubewhitelist.feature.xtream.kid
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

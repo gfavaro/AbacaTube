@@ -65,6 +65,7 @@ fun ParentDashboardScreen(
     onExportImport: (parentAccountId: String) -> Unit,
     onCreateProfile: () -> Unit,
     onAbout: () -> Unit,
+    showXtreamSource: Boolean = false,
     onXtreamSettings: () -> Unit = {},
     onBrowseSeries: (profileId: String) -> Unit = {}
 ) {
@@ -118,6 +119,7 @@ fun ParentDashboardScreen(
                 },
                 onCreateProfile = onCreateProfile,
                 onAbout = onAbout,
+                showXtreamSource = showXtreamSource,
                 onXtreamSettings = onXtreamSettings,
                 onBrowseSeries = {
                     uiState.selectedProfileId?.let { onBrowseSeries(it) }
@@ -153,6 +155,7 @@ private fun DashboardContent(
     onExportImport: () -> Unit,
     onCreateProfile: () -> Unit,
     onAbout: () -> Unit,
+    showXtreamSource: Boolean,
     onXtreamSettings: () -> Unit,
     onBrowseSeries: () -> Unit,
     modifier: Modifier = Modifier
@@ -208,13 +211,15 @@ private fun DashboardContent(
             enabled = uiState.selectedProfileId != null
         )
 
-        ActionCard(
-            icon = Icons.Default.Search,
-            title = "Browse series",
-            subtitle = "Add series from your connected server to the whitelist",
-            onClick = onBrowseSeries,
-            enabled = uiState.selectedProfileId != null
-        )
+        if (showXtreamSource) {
+            ActionCard(
+                icon = Icons.Default.Search,
+                title = "Browse series",
+                subtitle = "Add series from your connected server to the whitelist",
+                onClick = onBrowseSeries,
+                enabled = uiState.selectedProfileId != null
+            )
+        }
 
         ActionCard(
             icon = Icons.Default.Bedtime,
@@ -264,13 +269,15 @@ private fun DashboardContent(
             enabled = true
         )
 
-        ActionCard(
-            icon = Icons.Default.Settings,
-            title = "Series source",
-            subtitle = "Connect an Xtream server for series",
-            onClick = onXtreamSettings,
-            enabled = true
-        )
+        if (showXtreamSource) {
+            ActionCard(
+                icon = Icons.Default.Settings,
+                title = "Series source",
+                subtitle = "Connect an Xtream server for series",
+                onClick = onXtreamSettings,
+                enabled = true
+            )
+        }
 
         ActionCard(
             icon = Icons.Default.Info,

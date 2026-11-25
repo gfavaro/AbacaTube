@@ -1,4 +1,4 @@
-package io.github.degipe.youtubewhitelist.feature.kid.ui.xtream
+package io.github.degipe.youtubewhitelist.feature.xtream.kid
 
 import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository

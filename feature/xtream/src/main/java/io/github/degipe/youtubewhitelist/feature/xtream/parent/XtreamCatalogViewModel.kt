@@ -1,4 +1,4 @@
-package io.github.degipe.youtubewhitelist.feature.parent.ui.xtream
+package io.github.degipe.youtubewhitelist.feature.xtream.parent
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

@@ -68,6 +68,20 @@ android {
         )
     }
 
+    // "store" is what Play Store / F-Droid / GitHub release builds use.
+    // "sideload" additionally bundles the optional Xtream series source (personal use only).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("store") {
+            dimension = "distribution"
+        }
+        create("sideload") {
+            dimension = "distribution"
+            applicationIdSuffix = ".sideload"
+            versionNameSuffix = "-sideload"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -112,7 +126,10 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:auth"))
     implementation(project(":core:export"))
-    implementation(project(":core:xtream"))
+
+    // Optional Xtream series source: sideload flavor only, never in store builds
+    "sideloadImplementation"(project(":feature:xtream"))
+    "sideloadImplementation"(project(":core:xtream"))
 
     // AndroidX
     implementation(libs.androidx.core.ktx)

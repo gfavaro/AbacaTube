@@ -136,10 +136,10 @@ For detailed instructions, see [GOOGLE_SETUP.md](../GOOGLE_SETUP.md).
 ./gradlew connectedAndroidTest
 
 # Build release APK (requires signing config in local.properties)
-./gradlew assembleRelease
+./gradlew assembleStoreRelease
 
 # Build AAB for Play Store
-./gradlew bundleRelease
+./gradlew bundleStoreRelease
 ```
 
 ### 3.5 Install on Device/Emulator
@@ -1017,11 +1017,11 @@ Key rules in `app/proguard-rules.pro`:
 ./gradlew assembleDebug
 
 # Release APK (for F-Droid / GitHub Releases)
-./gradlew assembleRelease
+./gradlew assembleStoreRelease
 # → app/build/outputs/apk/release/app-release.apk (2.4 MB)
 
 # Release AAB (for Google Play Store)
-./gradlew bundleRelease
+./gradlew bundleStoreRelease
 # → app/build/outputs/bundle/release/app-release.aab (5.2 MB)
 ```
 
@@ -1202,8 +1202,8 @@ When making changes, ensure these stay consistent:
 
 ```
 Build debug:          ./gradlew assembleDebug
-Build release APK:    ./gradlew assembleRelease
-Build release AAB:    ./gradlew bundleRelease
+Build release APK:    ./gradlew assembleStoreRelease
+Build release AAB:    ./gradlew bundleStoreRelease
 Run all tests:        ./gradlew test
 Run module tests:     ./gradlew :feature:kid:test
 Clean build:          ./gradlew clean

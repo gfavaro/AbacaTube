@@ -1,4 +1,4 @@
-package io.github.degipe.youtubewhitelist.feature.kid.ui.xtream
+package io.github.degipe.youtubewhitelist.feature.xtream.kid
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
