@@ -23,6 +23,7 @@ interface WhitelistRepository {
     fun getChannelsByProfile(profileId: String): Flow<List<WhitelistItem>>
     fun getVideosByProfile(profileId: String): Flow<List<WhitelistItem>>
     fun getPlaylistsByProfile(profileId: String): Flow<List<WhitelistItem>>
+    fun getXtreamSeriesByProfile(profileId: String): Flow<List<WhitelistItem>>
     fun getVideosByChannelTitle(profileId: String, channelTitle: String): Flow<List<WhitelistItem>>
     fun searchItems(profileId: String, query: String): Flow<List<WhitelistItem>>
     fun getItemById(itemId: String): Flow<WhitelistItem?>

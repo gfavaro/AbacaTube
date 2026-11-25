@@ -41,4 +41,14 @@ sealed interface Route {
     @Serializable data object About : Route
     @Serializable data object XtreamSettings : Route
     @Serializable data class XtreamCatalog(val profileId: String) : Route
+    @Serializable data class XtreamSeriesDetail(
+        val profileId: String,
+        val whitelistId: String,
+        val title: String
+    ) : Route
+    @Serializable data class XtreamPlayer(
+        val profileId: String,
+        val whitelistId: String,
+        val episodeId: String
+    ) : Route
 }

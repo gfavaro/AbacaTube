@@ -36,6 +36,10 @@ import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsScree
 import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.whitelist.WhitelistManagerScreen
 import io.github.degipe.youtubewhitelist.feature.parent.ui.about.AboutScreen
+import io.github.degipe.youtubewhitelist.feature.kid.ui.xtream.XtreamPlayerScreen
+import io.github.degipe.youtubewhitelist.feature.kid.ui.xtream.XtreamPlayerViewModel
+import io.github.degipe.youtubewhitelist.feature.kid.ui.xtream.XtreamSeriesDetailScreen
+import io.github.degipe.youtubewhitelist.feature.kid.ui.xtream.XtreamSeriesDetailViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamCatalogScreen
 import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamCatalogViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamSettingsScreen
@@ -184,6 +188,9 @@ fun AppNavigation(
                         )
                     )
                 },
+                onSeriesClick = { whitelistId, title, _ ->
+                    navController.navigate(Route.XtreamSeriesDetail(route.profileId, whitelistId, title))
+                },
                 onPlaylistClick = { youtubeId, title, thumbnailUrl ->
                     navController.navigate(
                         Route.PlaylistDetail(route.profileId, youtubeId, title, thumbnailUrl)
@@ -263,6 +270,9 @@ fun AppNavigation(
                     navController.navigate(
                         Route.PlaylistDetail(route.profileId, youtubeId, title, thumbnailUrl)
                     )
+                },
+                onXtreamSeriesClick = { whitelistId, title, _ ->
+                    navController.navigate(Route.XtreamSeriesDetail(route.profileId, whitelistId, title))
                 }
             )
         }
@@ -334,6 +344,34 @@ fun AppNavigation(
                 onBrowseSeries = { profileId ->
                     navController.navigate(Route.XtreamCatalog(profileId))
                 }
+            )
+        }
+
+        composable<Route.XtreamSeriesDetail> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.XtreamSeriesDetail>()
+            val viewModel: XtreamSeriesDetailViewModel =
+                hiltViewModel<XtreamSeriesDetailViewModel, XtreamSeriesDetailViewModel.Factory> { factory ->
+                    factory.create(route.profileId, route.whitelistId, route.title)
+                }
+            XtreamSeriesDetailScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onEpisodeClick = { episodeId ->
+                    navController.navigate(Route.XtreamPlayer(route.profileId, route.whitelistId, episodeId))
+                }
+            )
+        }
+
+        composable<Route.XtreamPlayer> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.XtreamPlayer>()
+            val viewModel: XtreamPlayerViewModel =
+                hiltViewModel<XtreamPlayerViewModel, XtreamPlayerViewModel.Factory> { factory ->
+                    factory.create(route.profileId, route.whitelistId, route.episodeId)
+                }
+            XtreamPlayerScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() },
+                onParentAccess = { navController.navigate(Route.PinEntry) }
             )
         }
 

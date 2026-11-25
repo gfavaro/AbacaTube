@@ -185,6 +185,11 @@ class WhitelistRepositoryImpl @Inject constructor(
             entities.map { it.toDomain() }
         }
 
+    override fun getXtreamSeriesByProfile(profileId: String): Flow<List<WhitelistItem>> =
+        whitelistItemDao.getItemsByProfileAndType(profileId, WhitelistItemType.XTREAM_SERIES).map { entities ->
+            entities.map { it.toDomain() }
+        }
+
     override fun getVideosByChannelTitle(profileId: String, channelTitle: String): Flow<List<WhitelistItem>> =
         whitelistItemDao.getVideosByChannelTitle(profileId, channelTitle).map { entities ->
             entities.map { it.toDomain() }

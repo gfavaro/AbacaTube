@@ -89,7 +89,10 @@ class KidHomeViewModelTest {
         every { timeLimitChecker.getTimeLimitStatus("profile-1") } returns flowOf(noLimitStatus)
     }
 
+    private var seriesItems: List<WhitelistItem> = emptyList()
+
     private fun createViewModel(profileId: String = "profile-1"): KidHomeViewModel {
+        every { whitelistRepository.getXtreamSeriesByProfile(profileId) } returns flowOf(seriesItems)
         return KidHomeViewModel(
             whitelistRepository = whitelistRepository,
             kidProfileRepository = kidProfileRepository,
@@ -435,5 +438,27 @@ class KidHomeViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `series are exposed and make the home non empty`() = runTest(testDispatcher) {
+        seriesItems = listOf(
+            WhitelistItem(
+                id = "wl-9", kidProfileId = "profile-1", type = WhitelistItemType.XTREAM_SERIES,
+                youtubeId = "xtream:series:9", title = "Bluey", thumbnailUrl = "http://c",
+                channelTitle = null, addedAt = 4000L
+            )
+        )
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(emptyList())
+        setupDefaultTimeLimitChecker()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.series.map { it.title }).containsExactly("Bluey")
+        assertThat(viewModel.uiState.value.isEmpty).isFalse()
     }
 }

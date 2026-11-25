@@ -22,6 +22,7 @@ data class KidHomeUiState(
     val channels: List<WhitelistItem> = emptyList(),
     val recentVideos: List<WhitelistItem> = emptyList(),
     val playlists: List<WhitelistItem> = emptyList(),
+    val series: List<WhitelistItem> = emptyList(),
     val isLoading: Boolean = true,
     val isEmpty: Boolean = false,
     val remainingTimeFormatted: String? = null,
@@ -47,19 +48,23 @@ class KidHomeViewModel @AssistedInject constructor(
         kidProfileRepository.getProfileById(profileId),
         whitelistRepository.getChannelsByProfile(profileId),
         whitelistRepository.getVideosByProfile(profileId),
-        whitelistRepository.getPlaylistsByProfile(profileId),
+        combine(
+            whitelistRepository.getPlaylistsByProfile(profileId),
+            whitelistRepository.getXtreamSeriesByProfile(profileId)
+        ) { playlists, series -> playlists to series },
         combine(
             timeLimitChecker.getTimeLimitStatus(profileId),
             sleepTimerManager.state
         ) { timeLimit, sleepState -> timeLimit to sleepState }
-    ) { profile, channels, videos, playlists, (timeLimitStatus, sleepState) ->
+    ) { profile, channels, videos, (playlists, series), (timeLimitStatus, sleepState) ->
         KidHomeUiState(
             profileName = profile?.name ?: "",
             channels = channels,
             recentVideos = videos,
             playlists = playlists,
+            series = series,
             isLoading = false,
-            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty(),
+            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty(),
             remainingTimeFormatted = timeLimitStatus.remainingSeconds?.let { formatRemaining(it) },
             isTimeLimitReached = timeLimitStatus.isLimitReached,
             isSleepTimerExpired = sleepState.status == SleepTimerStatus.EXPIRED

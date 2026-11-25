@@ -381,4 +381,18 @@ class WhitelistRepositoryImplTest {
         assertThat(XtreamWhitelistIds.seriesIdOrNull("xtream:series:99")).isEqualTo("99")
         assertThat(XtreamWhitelistIds.seriesIdOrNull("dQw4w9WgXcQ")).isNull()
     }
+
+    @Test
+    fun `getXtreamSeriesByProfile queries series type only`() = runTest(testDispatcher) {
+        val entity = WhitelistItemEntity(
+            "i", "profile1", WhitelistItemType.XTREAM_SERIES, "xtream:series:9", "Bluey", "http://c"
+        )
+        every {
+            whitelistItemDao.getItemsByProfileAndType("profile1", WhitelistItemType.XTREAM_SERIES)
+        } returns flowOf(listOf(entity))
+
+        val items = repository.getXtreamSeriesByProfile("profile1").first()
+
+        assertThat(items.map { it.title }).containsExactly("Bluey")
+    }
 }

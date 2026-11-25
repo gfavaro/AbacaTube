@@ -54,7 +54,8 @@ fun KidHomeScreen(
     onSearchClick: () -> Unit,
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
-    onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit
+    onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
+    onSeriesClick: (whitelistId: String, title: String, thumbnailUrl: String) -> Unit = { _, _, _ -> }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -99,6 +100,7 @@ fun KidHomeScreen(
                         onChannelClick = onChannelClick,
                         onVideoClick = onVideoClick,
                         onPlaylistClick = onPlaylistClick,
+                        onSeriesClick = onSeriesClick,
                         modifier = Modifier.padding(padding)
                     )
                 }
@@ -216,6 +218,7 @@ private fun KidHomeContent(
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
+    onSeriesClick: (whitelistId: String, title: String, thumbnailUrl: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -324,6 +327,25 @@ private fun KidHomeContent(
                     VideoCard(
                         video = playlist,
                         onClick = { onPlaylistClick(playlist.youtubeId, playlist.title, playlist.thumbnailUrl) }
+                    )
+                }
+            }
+        }
+
+        // Series section
+        if (uiState.series.isNotEmpty()) {
+            Text(
+                text = "Series",
+                style = MaterialTheme.typography.titleMedium
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(end = 16.dp)
+            ) {
+                items(uiState.series, key = { it.id }) { series ->
+                    VideoCard(
+                        video = series,
+                        onClick = { onSeriesClick(series.youtubeId, series.title, series.thumbnailUrl) }
                     )
                 }
             }
