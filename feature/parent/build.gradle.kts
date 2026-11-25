@@ -34,6 +34,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:auth"))
     implementation(project(":core:export"))
+    implementation(project(":core:xtream"))
 
     // Compose
     implementation(platform(libs.compose.bom))

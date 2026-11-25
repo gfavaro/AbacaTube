@@ -64,7 +64,8 @@ fun ParentDashboardScreen(
     onWatchStats: (profileId: String) -> Unit,
     onExportImport: (parentAccountId: String) -> Unit,
     onCreateProfile: () -> Unit,
-    onAbout: () -> Unit
+    onAbout: () -> Unit,
+    onXtreamSettings: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -116,6 +117,7 @@ fun ParentDashboardScreen(
                 },
                 onCreateProfile = onCreateProfile,
                 onAbout = onAbout,
+                onXtreamSettings = onXtreamSettings,
                 modifier = Modifier.padding(padding)
             )
         }
@@ -147,6 +149,7 @@ private fun DashboardContent(
     onExportImport: () -> Unit,
     onCreateProfile: () -> Unit,
     onAbout: () -> Unit,
+    onXtreamSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -245,6 +248,14 @@ private fun DashboardContent(
             title = "Change PIN",
             subtitle = "Update your parent access PIN",
             onClick = onChangePin,
+            enabled = true
+        )
+
+        ActionCard(
+            icon = Icons.Default.Settings,
+            title = "Series source",
+            subtitle = "Connect an Xtream server for series",
+            onClick = onXtreamSettings,
             enabled = true
         )
 

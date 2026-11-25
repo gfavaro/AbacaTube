@@ -36,6 +36,8 @@ import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsScree
 import io.github.degipe.youtubewhitelist.feature.parent.ui.stats.WatchStatsViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.whitelist.WhitelistManagerScreen
 import io.github.degipe.youtubewhitelist.feature.parent.ui.about.AboutScreen
+import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamSettingsScreen
+import io.github.degipe.youtubewhitelist.feature.parent.ui.xtream.XtreamSettingsViewModel
 import io.github.degipe.youtubewhitelist.feature.parent.ui.whitelist.WhitelistManagerViewModel
 import io.github.degipe.youtubewhitelist.ui.screen.profile.ProfileSelectorScreen
 import io.github.degipe.youtubewhitelist.ui.screen.profile.ProfileSelectorViewModel
@@ -323,7 +325,18 @@ fun AppNavigation(
                 },
                 onAbout = {
                     navController.navigate(Route.About)
+                },
+                onXtreamSettings = {
+                    navController.navigate(Route.XtreamSettings)
                 }
+            )
+        }
+
+        composable<Route.XtreamSettings> {
+            val viewModel: XtreamSettingsViewModel = hiltViewModel()
+            XtreamSettingsScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 

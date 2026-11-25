@@ -112,6 +112,7 @@ dependencies {
     implementation(project(":core:network"))
     implementation(project(":core:auth"))
     implementation(project(":core:export"))
+    implementation(project(":core:xtream"))
 
     // AndroidX
     implementation(libs.androidx.core.ktx)
