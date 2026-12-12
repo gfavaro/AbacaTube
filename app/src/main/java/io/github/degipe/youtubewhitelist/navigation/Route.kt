@@ -26,7 +26,9 @@ sealed interface Route {
         val videoId: String,
         val videoTitle: String = "",
         val channelTitle: String? = null,
-        val channelId: String? = null
+        val channelId: String? = null,
+        /** Comma-separated video ids defining the play queue order (show/playlist order). */
+        val queueVideoIds: String = ""
     ) : Route
     @Serializable data class KidSearch(val profileId: String) : Route
     @Serializable data class SleepMode(val profileId: String) : Route

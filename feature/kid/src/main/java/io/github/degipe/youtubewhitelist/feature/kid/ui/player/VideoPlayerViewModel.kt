@@ -40,7 +40,9 @@ data class VideoPlayerUiState(
     val isTimeLimitReached: Boolean = false,
     val isSleepTimerExpired: Boolean = false,
     /** The last video in the queue has ended: the screen goes back instead of showing suggestions. */
-    val queueFinished: Boolean = false
+    val queueFinished: Boolean = false,
+    /** When false, playback stops at the end of a video instead of auto-advancing. */
+    val autoplayEnabled: Boolean = true
 )
 
 @HiltViewModel(assistedFactory = VideoPlayerViewModel.Factory::class)
@@ -50,11 +52,13 @@ class VideoPlayerViewModel @AssistedInject constructor(
     private val timeLimitChecker: TimeLimitChecker,
     private val sleepTimerManager: SleepTimerManager,
     private val channelVideoCacheRepository: ChannelVideoCacheRepository,
+    private val playbackPreferences: KidPlaybackPreferences,
     @Assisted("profileId") private val profileId: String,
     @Assisted("videoId") private val videoId: String,
     @Assisted("videoTitle") private val initialVideoTitle: String,
     @Assisted("channelTitle") private val channelTitle: String?,
-    @Assisted("channelId") private val channelId: String?
+    @Assisted("channelId") private val channelId: String?,
+    @Assisted("queueVideoIds") private val queueVideoIds: List<String> = emptyList()
 ) : ViewModel() {
 
     @AssistedFactory
@@ -64,7 +68,8 @@ class VideoPlayerViewModel @AssistedInject constructor(
             @Assisted("videoId") videoId: String,
             @Assisted("videoTitle") videoTitle: String,
             @Assisted("channelTitle") channelTitle: String?,
-            @Assisted("channelId") channelId: String?
+            @Assisted("channelId") channelId: String?,
+            @Assisted("queueVideoIds") queueVideoIds: List<String>
         ): VideoPlayerViewModel
     }
 
@@ -81,6 +86,20 @@ class VideoPlayerViewModel @AssistedInject constructor(
         loadSiblings()
         observeTimeLimit()
         observeSleepTimer()
+        observeAutoplayPreference()
+    }
+
+    private fun observeAutoplayPreference() {
+        viewModelScope.launch {
+            playbackPreferences.autoplayNext.collect { enabled ->
+                _uiState.value = _uiState.value.copy(autoplayEnabled = enabled)
+            }
+        }
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        playbackPreferences.setAutoplayNext(enabled)
+        _uiState.value = _uiState.value.copy(autoplayEnabled = enabled)
     }
 
     private fun loadVideo() {
@@ -95,6 +114,13 @@ class VideoPlayerViewModel @AssistedInject constructor(
         // Queue: the channel's feed when playing from a channel (newest first), otherwise the
         // allowlisted videos from the same channel title.
         val queue: Flow<List<WhitelistItem>> = when {
+            // Explicit queue (e.g. one show's episodes in display/shuffle order):
+            // next/previous and autoplay follow exactly this order.
+            channelId != null && queueVideoIds.isNotEmpty() ->
+                channelVideoCacheRepository.getVideos(channelId).map { videos ->
+                    val byId = videos.associateBy { it.videoId }
+                    queueVideoIds.mapNotNull { byId[it] }.map { it.toQueueItem() }
+                }
             channelId != null -> channelVideoCacheRepository.getVideos(channelId)
                 .map { videos -> videos.map { it.toQueueItem() } }
             channelTitle != null -> whitelistRepository.getVideosByChannelTitle(profileId, channelTitle)
@@ -147,7 +173,7 @@ class VideoPlayerViewModel @AssistedInject constructor(
                 watchedSeconds = watchedSeconds
             )
 
-            if (state.hasNext) {
+            if (state.hasNext && state.autoplayEnabled) {
                 navigateToIndex(state.currentIndex + 1)
             } else {
                 _uiState.value = _uiState.value.copy(queueFinished = true)
@@ -175,7 +201,8 @@ class VideoPlayerViewModel @AssistedInject constructor(
 
     fun onPlaybackFinished() {
         onPlaybackStateChanged(false)
-        if (_uiState.value.hasNext) {
+        val state = _uiState.value
+        if (state.hasNext && state.autoplayEnabled) {
             playNext()
         } else {
             _uiState.value = _uiState.value.copy(queueFinished = true)

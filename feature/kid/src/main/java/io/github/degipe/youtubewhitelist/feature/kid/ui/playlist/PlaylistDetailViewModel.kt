@@ -10,6 +10,7 @@ import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,13 +24,15 @@ import kotlinx.coroutines.flow.update
 data class PlaylistDetailUiState(
     val videos: List<PlaylistVideo> = emptyList(),
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val watchedVideoIds: Set<String> = emptySet()
 )
 
 @HiltViewModel(assistedFactory = PlaylistDetailViewModel.Factory::class)
 class PlaylistDetailViewModel @AssistedInject constructor(
     private val youTubeApiRepository: YouTubeApiRepository,
     private val channelVideoCacheRepository: ChannelVideoCacheRepository,
+    private val watchHistoryRepository: WatchHistoryRepository,
     @Assisted("profileId") private val profileId: String,
     @Assisted("playlistId") private val playlistId: String
 ) : ViewModel() {
@@ -46,6 +49,11 @@ class PlaylistDetailViewModel @AssistedInject constructor(
     val uiState: StateFlow<PlaylistDetailUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            watchHistoryRepository.getWatchedVideoIds(profileId).collect { watched ->
+                _uiState.update { it.copy(watchedVideoIds = watched) }
+            }
+        }
         loadPlaylistItems()
     }
 
@@ -54,13 +62,15 @@ class PlaylistDetailViewModel @AssistedInject constructor(
     }
 
     private fun loadPlaylistItems() {
-        _uiState.value = PlaylistDetailUiState(isLoading = true)
+        val watched = _uiState.value.watchedVideoIds
+        _uiState.value = PlaylistDetailUiState(isLoading = true, watchedVideoIds = watched)
         viewModelScope.launch {
             if (playlistId.startsWith("curated:$profileId:")) {
                 val cached = channelVideoCacheRepository.getVideos(playlistId).first()
                 _uiState.value = PlaylistDetailUiState(
                     videos = cached,
-                    isLoading = false
+                    isLoading = false,
+                    watchedVideoIds = _uiState.value.watchedVideoIds
                 )
                 val semaphore = Semaphore(8)
                 cached.map { video -> async {
@@ -84,13 +94,15 @@ class PlaylistDetailViewModel @AssistedInject constructor(
                 is AppResult.Success -> {
                     _uiState.value = PlaylistDetailUiState(
                         videos = result.data.sortedBy { it.position },
-                        isLoading = false
+                        isLoading = false,
+                        watchedVideoIds = _uiState.value.watchedVideoIds
                     )
                 }
                 is AppResult.Error -> {
                     _uiState.value = PlaylistDetailUiState(
                         isLoading = false,
-                        errorMessage = result.message
+                        errorMessage = result.message,
+                        watchedVideoIds = _uiState.value.watchedVideoIds
                     )
                 }
             }

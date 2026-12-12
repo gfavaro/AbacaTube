@@ -36,6 +36,8 @@ class VideoPlayerViewModelTest {
     private lateinit var timeLimitChecker: TimeLimitChecker
     private lateinit var sleepTimerManager: SleepTimerManager
     private lateinit var channelVideoCacheRepository: ChannelVideoCacheRepository
+    private lateinit var playbackPreferences: KidPlaybackPreferences
+    private val autoplayFlow = MutableStateFlow(true)
     private val sleepTimerStateFlow = MutableStateFlow(SleepTimerState())
     private val testDispatcher = StandardTestDispatcher()
 
@@ -63,6 +65,8 @@ class VideoPlayerViewModelTest {
         timeLimitChecker = mockk()
         sleepTimerManager = mockk()
         channelVideoCacheRepository = mockk(relaxed = true)
+        playbackPreferences = mockk(relaxed = true)
+        every { playbackPreferences.autoplayNext } returns autoplayFlow
         every { sleepTimerManager.state } returns sleepTimerStateFlow
     }
 
@@ -80,7 +84,8 @@ class VideoPlayerViewModelTest {
         videoId: String = "yt-current",
         videoTitle: String = "Current Video",
         channelTitle: String? = "Fun Channel",
-        channelId: String? = null
+        channelId: String? = null,
+        queueVideoIds: List<String> = emptyList()
     ): VideoPlayerViewModel {
         return VideoPlayerViewModel(
             whitelistRepository = whitelistRepository,
@@ -88,11 +93,13 @@ class VideoPlayerViewModelTest {
             timeLimitChecker = timeLimitChecker,
             sleepTimerManager = sleepTimerManager,
             channelVideoCacheRepository = channelVideoCacheRepository,
+            playbackPreferences = playbackPreferences,
             profileId = profileId,
             videoId = videoId,
             initialVideoTitle = videoTitle,
             channelTitle = channelTitle,
-            channelId = channelId
+            channelId = channelId,
+            queueVideoIds = queueVideoIds
         )
     }
 
@@ -228,6 +235,54 @@ class VideoPlayerViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-v2")
+    }
+
+    @Test
+    fun `onVideoEnded does not advance when autoplay is off`() = runTest(testDispatcher) {
+        val siblings = listOf(currentVideo, makeVideo("v2", "Next Video"))
+        every { whitelistRepository.getVideosByChannelTitle("profile-1", "Fun Channel") } returns flowOf(siblings)
+        setupDefaultTimeLimit()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.autoplayEnabled).isTrue()
+
+        viewModel.setAutoplayEnabled(false)
+        coVerify { playbackPreferences.setAutoplayNext(false) }
+
+        viewModel.onVideoEnded(watchedSeconds = 60)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-current")
+        assertThat(viewModel.uiState.value.queueFinished).isTrue()
+    }
+
+    @Test
+    fun `explicit queue order drives next navigation`() = runTest(testDispatcher) {
+        val key = "curated:profile-1:retro"
+        val videos = listOf(
+            PlaylistVideo("yt-a", "A", "", "", 0),
+            PlaylistVideo("yt-b", "B", "", "", 1),
+            PlaylistVideo("yt-c", "C", "", "", 2)
+        )
+        every { channelVideoCacheRepository.getVideos(key) } returns flowOf(videos)
+        setupDefaultTimeLimit()
+
+        // Queue is C then A (e.g. shuffled show order) — B is not in the queue.
+        val viewModel = createViewModel(
+            videoId = "yt-c",
+            channelId = key,
+            queueVideoIds = listOf("yt-c", "yt-a")
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.siblingVideos.map { it.youtubeId })
+            .containsExactly("yt-c", "yt-a").inOrder()
+
+        viewModel.onVideoEnded(watchedSeconds = 60)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-a")
+        assertThat(viewModel.uiState.value.hasNext).isFalse()
     }
 
     @Test

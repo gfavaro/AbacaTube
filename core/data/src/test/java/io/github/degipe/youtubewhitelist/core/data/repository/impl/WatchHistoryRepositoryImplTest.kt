@@ -192,6 +192,15 @@ class WatchHistoryRepositoryImplTest {
     }
 
     @Test
+    fun `getWatchedVideoIds maps dao ids to a set`() = runTest(testDispatcher) {
+        every { watchHistoryDao.getWatchedVideoIds("profile-1", 10) } returns flowOf(listOf("v1", "v2"))
+
+        val result = repository.getWatchedVideoIds("profile-1").first()
+
+        assertThat(result).containsExactly("v1", "v2")
+    }
+
+    @Test
     fun `getTotalWatchedSecondsTodayFlow delegates to DAO with start of today`() = runTest(testDispatcher) {
         every { watchHistoryDao.getTotalWatchedSecondsFlow(any(), any()) } returns flowOf(0)
 

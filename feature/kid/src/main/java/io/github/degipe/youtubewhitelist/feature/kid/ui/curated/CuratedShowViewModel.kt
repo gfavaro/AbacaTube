@@ -9,9 +9,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.feature.kid.ui.home.groupBySeries
 import io.github.degipe.youtubewhitelist.feature.kid.ui.home.toWhitelistItem
+import io.github.degipe.youtubewhitelist.feature.kid.ui.player.KidPlaybackPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +27,9 @@ import kotlinx.coroutines.sync.withPermit
 
 data class CuratedShowUiState(
     val videos: List<PlaylistVideo> = emptyList(),
-    val isLoading: Boolean = true
+    val isLoading: Boolean = true,
+    val isShuffled: Boolean = false,
+    val watchedVideoIds: Set<String> = emptySet()
 )
 
 /**
@@ -37,6 +41,8 @@ data class CuratedShowUiState(
 class CuratedShowViewModel @AssistedInject constructor(
     private val channelVideoCacheRepository: ChannelVideoCacheRepository,
     private val youTubeApiRepository: YouTubeApiRepository,
+    private val playbackPreferences: KidPlaybackPreferences,
+    private val watchHistoryRepository: WatchHistoryRepository,
     @Assisted("profileId") private val profileId: String,
     @Assisted("playlistId") private val playlistId: String,
     @Assisted("playlistTitle") private val playlistTitle: String,
@@ -56,8 +62,25 @@ class CuratedShowViewModel @AssistedInject constructor(
     private val _uiState = MutableStateFlow(CuratedShowUiState())
     val uiState: StateFlow<CuratedShowUiState> = _uiState.asStateFlow()
 
+    /** Episodes in playlist order, before any shuffle is applied. */
+    private var orderedVideos: List<PlaylistVideo> = emptyList()
+
     init {
+        viewModelScope.launch {
+            watchHistoryRepository.getWatchedVideoIds(profileId).collect { watched ->
+                _uiState.update { it.copy(watchedVideoIds = watched) }
+            }
+        }
         load()
+    }
+
+    fun toggleShuffle() {
+        val shuffled = !_uiState.value.isShuffled
+        playbackPreferences.setShuffleCurated(shuffled)
+        _uiState.value = _uiState.value.copy(
+            isShuffled = shuffled,
+            videos = if (shuffled) orderedVideos.shuffled() else orderedVideos
+        )
     }
 
     private fun load() {
@@ -71,7 +94,14 @@ class CuratedShowViewModel @AssistedInject constructor(
                 val ids = group.videos.map { it.youtubeId }.toSet()
                 cached.filter { it.videoId in ids }
             }
-            _uiState.value = CuratedShowUiState(videos = videos, isLoading = false)
+            orderedVideos = videos
+            val shuffle = playbackPreferences.shuffleCurated.value
+            _uiState.value = CuratedShowUiState(
+                videos = if (shuffle) videos.shuffled() else videos,
+                isLoading = false,
+                isShuffled = shuffle,
+                watchedVideoIds = _uiState.value.watchedVideoIds
+            )
 
             // Resolve missing titles in the background and persist them, like the
             // playlist page does (sync preserves them from then on).

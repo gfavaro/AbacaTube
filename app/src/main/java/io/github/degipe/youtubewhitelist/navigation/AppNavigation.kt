@@ -251,7 +251,10 @@ fun AppNavigation(
             val route = backStackEntry.toRoute<Route.VideoPlayer>()
             val viewModel: VideoPlayerViewModel =
                 hiltViewModel<VideoPlayerViewModel, VideoPlayerViewModel.Factory> { factory ->
-                    factory.create(route.profileId, route.videoId, route.videoTitle, route.channelTitle, route.channelId)
+                    factory.create(
+                        route.profileId, route.videoId, route.videoTitle, route.channelTitle, route.channelId,
+                        route.queueVideoIds.split(",").filter { it.isNotBlank() }
+                    )
                 }
             VideoPlayerScreen(
                 viewModel = viewModel,
@@ -322,7 +325,8 @@ fun AppNavigation(
                             videoId = videoId,
                             videoTitle = videoTitle,
                             channelTitle = channelTitle,
-                            channelId = route.playlistId.takeIf { it.startsWith("curated:${route.profileId}:") }
+                            channelId = route.playlistId.takeIf { it.startsWith("curated:${route.profileId}:") },
+                            queueVideoIds = viewModel.uiState.value.videos.joinToString(",") { it.videoId }
                         )
                     )
                 }
@@ -348,7 +352,8 @@ fun AppNavigation(
                             videoId = videoId,
                             videoTitle = videoTitle,
                             channelTitle = channelTitle,
-                            channelId = route.playlistId
+                            channelId = route.playlistId,
+                            queueVideoIds = viewModel.uiState.value.videos.joinToString(",") { it.videoId }
                         )
                     )
                 }

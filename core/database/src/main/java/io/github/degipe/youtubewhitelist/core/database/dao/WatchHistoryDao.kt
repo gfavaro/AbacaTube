@@ -39,6 +39,9 @@ interface WatchHistoryDao {
     @Query("SELECT COUNT(DISTINCT videoId) FROM watch_history WHERE kidProfileId = :profileId AND watchedAt >= :sinceTimestamp")
     suspend fun getVideosWatchedCount(profileId: String, sinceTimestamp: Long): Int
 
+    @Query("SELECT DISTINCT videoId FROM watch_history WHERE kidProfileId = :profileId AND watchedSeconds >= :minSeconds")
+    fun getWatchedVideoIds(profileId: String, minSeconds: Int): Flow<List<String>>
+
     @Query("""
         SELECT (watchedAt / 86400000) * 86400000 AS dayTimestamp,
                SUM(watchedSeconds) AS totalSeconds

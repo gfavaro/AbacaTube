@@ -5,6 +5,7 @@ import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -24,6 +25,7 @@ class PlaylistDetailViewModelTest {
 
     private lateinit var youTubeApiRepository: YouTubeApiRepository
     private lateinit var cache: ChannelVideoCacheRepository
+    private lateinit var watchHistoryRepository: WatchHistoryRepository
     private val testDispatcher = StandardTestDispatcher()
 
     private fun makeVideo(videoId: String, title: String, position: Int = 0) = PlaylistVideo(
@@ -39,6 +41,8 @@ class PlaylistDetailViewModelTest {
         Dispatchers.setMain(testDispatcher)
         youTubeApiRepository = mockk()
         cache = mockk()
+        watchHistoryRepository = mockk(relaxed = true)
+        io.mockk.every { watchHistoryRepository.getWatchedVideoIds(any()) } returns flowOf(emptySet())
     }
 
     @After
@@ -53,6 +57,7 @@ class PlaylistDetailViewModelTest {
         return PlaylistDetailViewModel(
             youTubeApiRepository = youTubeApiRepository,
             channelVideoCacheRepository = cache,
+            watchHistoryRepository = watchHistoryRepository,
             profileId = profileId,
             playlistId = playlistId
         )

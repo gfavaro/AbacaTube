@@ -78,6 +78,10 @@ class WatchHistoryRepositoryImpl @Inject constructor(
         return watchHistoryDao.getTotalWatchedSecondsFlow(profileId, startOfToday())
     }
 
+    override fun getWatchedVideoIds(profileId: String, minSeconds: Int): Flow<Set<String>> {
+        return watchHistoryDao.getWatchedVideoIds(profileId, minSeconds).map { it.toSet() }
+    }
+
     private fun startOfToday(): Long {
         return LocalDate.now()
             .atStartOfDay(ZoneId.systemDefault())

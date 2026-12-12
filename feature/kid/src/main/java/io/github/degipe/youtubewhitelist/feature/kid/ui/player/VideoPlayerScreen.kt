@@ -34,10 +34,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Card
@@ -262,6 +264,20 @@ fun VideoPlayerScreen(
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
+                                IconButton(
+                                    onClick = { viewModel.setAutoplayEnabled(!uiState.autoplayEnabled) }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PlaylistPlay,
+                                        contentDescription = "Reproduzir próximo automaticamente",
+                                        tint = if (uiState.autoplayEnabled) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -290,6 +306,28 @@ fun VideoPlayerScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Kiosk autoplay toggle (no top bar or controls row on TV)
+            if (kiosk) {
+                IconButton(
+                    onClick = { viewModel.setAutoplayEnabled(!uiState.autoplayEnabled) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlaylistPlay,
+                        contentDescription = "Reproduzir próximo automaticamente",
+                        tint = if (uiState.autoplayEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.White.copy(alpha = 0.7f)
+                        },
+                        modifier = Modifier.size(32.dp)
+                    )
                 }
             }
 

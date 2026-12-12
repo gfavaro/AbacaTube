@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -315,11 +316,35 @@ private fun KidHomeContent(
             uiState.curatedSections.forEach { section ->
                 if (section.groups.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Text(
-                            text = section.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = section.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    section.groups.randomOrNull()?.let { group ->
+                                        onCuratedShowClick(
+                                            section.playlistId,
+                                            section.title,
+                                            group.key,
+                                            group.title
+                                        )
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Casino,
+                                    contentDescription = "Escolher um desenho aleatório",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         val perRow = if (LocalKioskMode.current) 4 else 2
                         Column(
                             verticalArrangement = Arrangement.spacedBy(20.dp),

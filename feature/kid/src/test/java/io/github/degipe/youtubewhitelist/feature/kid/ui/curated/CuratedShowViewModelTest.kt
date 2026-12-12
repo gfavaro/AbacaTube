@@ -4,12 +4,16 @@ import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
+import io.github.degipe.youtubewhitelist.feature.kid.ui.player.KidPlaybackPreferences
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -24,6 +28,9 @@ class CuratedShowViewModelTest {
 
     private lateinit var channelVideoCacheRepository: ChannelVideoCacheRepository
     private lateinit var youTubeApiRepository: YouTubeApiRepository
+    private lateinit var playbackPreferences: KidPlaybackPreferences
+    private lateinit var watchHistoryRepository: WatchHistoryRepository
+    private val watchedFlow = MutableStateFlow<Set<String>>(emptySet())
     private val testDispatcher = StandardTestDispatcher()
 
     private val playlistId = "curated:profile-1:retro-kids"
@@ -40,6 +47,10 @@ class CuratedShowViewModelTest {
         Dispatchers.setMain(testDispatcher)
         channelVideoCacheRepository = mockk()
         youTubeApiRepository = mockk()
+        playbackPreferences = mockk(relaxed = true)
+        watchHistoryRepository = mockk(relaxed = true)
+        every { watchHistoryRepository.getWatchedVideoIds(any()) } returns watchedFlow
+        every { playbackPreferences.shuffleCurated } returns MutableStateFlow(false)
         every { channelVideoCacheRepository.getVideos(playlistId) } returns flowOf(cachedVideos)
         coEvery { youTubeApiRepository.getVideoById(any()) } returns AppResult.Error("offline")
     }
@@ -52,6 +63,8 @@ class CuratedShowViewModelTest {
     private fun createViewModel(groupKey: String) = CuratedShowViewModel(
         channelVideoCacheRepository = channelVideoCacheRepository,
         youTubeApiRepository = youTubeApiRepository,
+        playbackPreferences = playbackPreferences,
+        watchHistoryRepository = watchHistoryRepository,
         profileId = "profile-1",
         playlistId = playlistId,
         playlistTitle = "Retro Kids",
@@ -67,6 +80,35 @@ class CuratedShowViewModelTest {
         val state = viewModel.uiState.value
         assertThat(state.isLoading).isFalse()
         assertThat(state.videos.map { it.videoId }).containsExactly("m1", "m2", "m3").inOrder()
+    }
+
+    @Test
+    fun `watched video ids are exposed from watch history`() = runTest(testDispatcher) {
+        watchedFlow.value = setOf("m1", "x1")
+        val viewModel = createViewModel(groupKey = "meena")
+
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.watchedVideoIds).containsExactly("m1", "x1")
+    }
+
+    @Test
+    fun `toggleShuffle persists preference and restores order when turned off`() = runTest(testDispatcher) {
+        val viewModel = createViewModel(groupKey = "meena")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isShuffled).isFalse()
+
+        viewModel.toggleShuffle()
+        coVerify { playbackPreferences.setShuffleCurated(true) }
+        assertThat(viewModel.uiState.value.isShuffled).isTrue()
+        assertThat(viewModel.uiState.value.videos.map { it.videoId })
+            .containsExactlyElementsIn(listOf("m1", "m2", "m3"))
+
+        viewModel.toggleShuffle()
+        coVerify { playbackPreferences.setShuffleCurated(false) }
+        assertThat(viewModel.uiState.value.isShuffled).isFalse()
+        assertThat(viewModel.uiState.value.videos.map { it.videoId })
+            .containsExactly("m1", "m2", "m3").inOrder()
     }
 
     @Test

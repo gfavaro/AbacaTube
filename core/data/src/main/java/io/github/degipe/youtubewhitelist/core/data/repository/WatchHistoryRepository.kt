@@ -11,4 +11,7 @@ interface WatchHistoryRepository {
     suspend fun getWatchStats(profileId: String, sinceTimestamp: Long): WatchStats
     suspend fun getTotalWatchedSecondsToday(profileId: String): Int
     fun getTotalWatchedSecondsTodayFlow(profileId: String): Flow<Int>
+
+    /** Distinct videos watched for at least [minSeconds] (default 10s — ignores accidental taps). */
+    fun getWatchedVideoIds(profileId: String, minSeconds: Int = 10): Flow<Set<String>>
 }
