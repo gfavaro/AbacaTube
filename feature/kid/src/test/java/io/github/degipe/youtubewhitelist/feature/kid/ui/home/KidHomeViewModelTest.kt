@@ -476,6 +476,9 @@ class KidHomeViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         val sections = viewModel.uiState.value.curatedSections
+        // Curated playlists are not duplicated in the regular Playlists row.
+        assertThat(viewModel.uiState.value.playlists).isEmpty()
+        assertThat(viewModel.uiState.value.isEmpty).isFalse()
         assertThat(sections).hasSize(1)
         assertThat(sections[0].title).isEqualTo("Retro Kids")
         assertThat(sections[0].videos.map { it.youtubeId }).containsExactly("vidA", "vidB").inOrder()

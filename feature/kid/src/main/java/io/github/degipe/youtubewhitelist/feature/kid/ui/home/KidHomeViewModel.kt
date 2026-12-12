@@ -181,11 +181,12 @@ class KidHomeViewModel @AssistedInject constructor(
             profileName = profile?.name ?: "",
             channels = channels,
             recentVideos = videos,
-            playlists = playlists,
+            // Curated playlists already appear as show cards on home — don't duplicate them here.
+            playlists = playlists.filterNot { it.youtubeId.startsWith("curated:") },
             curatedSections = sections,
             series = series,
             isLoading = false,
-            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty(),
+            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty() && sections.isEmpty(),
             remainingTimeFormatted = timeLimitStatus.remainingSeconds?.let { formatRemaining(it) },
             isTimeLimitReached = timeLimitStatus.isLimitReached,
             isSleepTimerExpired = sleepState.status == SleepTimerStatus.EXPIRED

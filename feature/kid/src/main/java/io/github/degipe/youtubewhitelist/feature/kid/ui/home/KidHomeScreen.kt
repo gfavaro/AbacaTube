@@ -13,7 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,8 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -393,43 +390,27 @@ private fun KidHomeContent(
             }
         }
 
-        // Videos section
+        // Videos section — 4-column grid, no horizontal scrolling anywhere on home.
         if (uiState.recentVideos.isNotEmpty()) {
             Text(
                 text = "Vídeos",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(end = 16.dp)
-            ) {
-                items(uiState.recentVideos, key = { it.id }) { video ->
-                    VideoCard(
-                        video = video,
-                        onClick = { onVideoClick(video.youtubeId, video.title, video.channelTitle) }
-                    )
-                }
+            ItemGrid(uiState.recentVideos) { video ->
+                onVideoClick(video.youtubeId, video.title, video.channelTitle)
             }
         }
 
-        // Playlists section
+        // Playlists section (regular YouTube playlists; curated ones live in their own cards above)
         if (uiState.playlists.isNotEmpty()) {
             Text(
                 text = "Playlists",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(end = 16.dp)
-            ) {
-                items(uiState.playlists, key = { it.id }) { playlist ->
-                    VideoCard(
-                        video = playlist,
-                        onClick = { onPlaylistClick(playlist.youtubeId, playlist.title, playlist.thumbnailUrl) }
-                    )
-                }
+            ItemGrid(uiState.playlists) { playlist ->
+                onPlaylistClick(playlist.youtubeId, playlist.title, playlist.thumbnailUrl)
             }
         }
 
@@ -440,20 +421,43 @@ private fun KidHomeContent(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(end = 16.dp)
-            ) {
-                items(uiState.series, key = { it.id }) { series ->
-                    VideoCard(
-                        video = series,
-                        onClick = { onSeriesClick(series.youtubeId, series.title, series.thumbnailUrl) }
-                    )
-                }
+            ItemGrid(uiState.series) { series ->
+                onSeriesClick(series.youtubeId, series.title, series.thumbnailUrl)
             }
         }
 
         Spacer(modifier = Modifier.height(72.dp))
+    }
+}
+
+/** Fixed-column grid (4 on TV, 2 on phone) — the whole home page scrolls vertically only. */
+@Composable
+private fun ItemGrid(
+    items: List<WhitelistItem>,
+    onItemClick: (WhitelistItem) -> Unit
+) {
+    val perRow = if (LocalKioskMode.current) 4 else 2
+    Column(
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        items.chunked(perRow).forEach { rowItems ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                rowItems.forEach { item ->
+                    ChannelCard(
+                        channel = item,
+                        onClick = { onItemClick(item) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(perRow - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 
@@ -557,56 +561,3 @@ private fun ShowCard(
     }
 }
 
-@Composable
-private fun VideoCard(
-    video: WhitelistItem,
-    onClick: () -> Unit
-) {
-    var focused by remember { mutableStateOf(false) }
-    val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (focused) 1.06f else 1f,
-        label = "videoCardScale"
-    )
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    Column(
-        modifier = Modifier
-            .width(220.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .onFocusChanged { focused = it.isFocused }
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .then(
-                if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
-            )
-            .clickable(onClick = onClick)
-    ) {
-        AsyncImage(
-            model = video.thumbnailUrl,
-            contentDescription = video.title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentScale = ContentScale.Crop
-        )
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = video.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                minLines = 2
-            )
-            video.channelTitle?.let { channelTitle ->
-                Text(
-                    text = channelTitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
