@@ -7,6 +7,8 @@ import org.w3c.dom.NodeList
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
+private const val YT_NAMESPACE = "http://www.youtube.com/xml/schemas/2015"
+
 class RssFeedParser(private val okHttpClient: OkHttpClient) {
 
     suspend fun fetchChannelVideos(channelId: String): List<RssVideoEntry> {
@@ -26,13 +28,15 @@ class RssFeedParser(private val okHttpClient: OkHttpClient) {
         return try {
             val factory = DocumentBuilderFactory.newInstance().apply {
                 isNamespaceAware = true
-                // XXE protection
-                setFeature("http://xml.org/sax/features/external-general-entities", false)
-                setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-                isXIncludeAware = false
-                isExpandEntityReferences = false
+                // XXE protection. Android's built-in parser rejects some of these Xerces
+                // features (and doesn't load external entities anyway), so each one is
+                // best-effort: a single unsupported feature must not drop the whole feed.
+                trySetFeature("http://xml.org/sax/features/external-general-entities", false)
+                trySetFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                trySetFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                trySetFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+                runCatching { isXIncludeAware = false }
+                runCatching { isExpandEntityReferences = false }
             }
             val builder = factory.newDocumentBuilder()
             val document = builder.parse(ByteArrayInputStream(xml.toByteArray()))
@@ -52,13 +56,38 @@ class RssFeedParser(private val okHttpClient: OkHttpClient) {
         }
     }
 
+    private fun DocumentBuilderFactory.trySetFeature(name: String, value: Boolean) {
+        try {
+            setFeature(name, value)
+        } catch (_: Exception) {
+            // Not supported on this platform's parser.
+        }
+    }
+
     private fun extractChannelTitle(document: org.w3c.dom.Document): String {
         val titles = document.getElementsByTagNameNS("http://www.w3.org/2005/Atom", "title")
         return if (titles.length > 0) titles.item(0).textContent ?: "" else ""
     }
 
+    /** YouTube marks a Short with a /shorts/ alternate link in its feed entry. */
+    private fun isShort(entry: Element): Boolean {
+        val links = entry.getElementsByTagNameNS("http://www.w3.org/2005/Atom", "link")
+        for (i in 0 until links.length) {
+            val link = links.item(i) as? Element ?: continue
+            if (link.getAttribute("rel") == "alternate" && link.getAttribute("href").contains("/shorts/")) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun parseEntry(entry: Element, channelTitle: String): RssVideoEntry? {
-        val videoId = getElementTextNS(entry, "urn:youtube", "videoId") ?: return null
+        // Shorts are never shown.
+        if (isShort(entry)) return null
+        // YouTube's real feeds use the 2015 schema namespace; "urn:youtube" is kept for old fixtures.
+        val videoId = getElementTextNS(entry, YT_NAMESPACE, "videoId")
+            ?: getElementTextNS(entry, "urn:youtube", "videoId")
+            ?: return null
         val title = getElementTextNS(entry, "http://www.w3.org/2005/Atom", "title") ?: ""
         val published = getElementTextNS(entry, "http://www.w3.org/2005/Atom", "published") ?: ""
         val thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"

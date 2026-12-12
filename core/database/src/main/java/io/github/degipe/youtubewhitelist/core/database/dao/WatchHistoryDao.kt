@@ -3,6 +3,7 @@ package io.github.degipe.youtubewhitelist.core.database.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import io.github.degipe.youtubewhitelist.core.database.entity.WatchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +21,14 @@ interface WatchHistoryDao {
 
     @Insert
     suspend fun insert(entry: WatchHistoryEntity)
+
+    @Query("UPDATE watch_history SET watchedSeconds = watchedSeconds + :seconds, watchedAt = :timestamp WHERE id = :id")
+    suspend fun addSeconds(id: String, seconds: Int, timestamp: Long): Int
+
+    @Transaction
+    suspend fun addPlaybackChunk(entry: WatchHistoryEntity) {
+        if (addSeconds(entry.id, entry.watchedSeconds, entry.watchedAt) == 0) insert(entry)
+    }
 
     @Query("DELETE FROM watch_history WHERE kidProfileId = :profileId")
     suspend fun deleteAllByProfile(profileId: String)

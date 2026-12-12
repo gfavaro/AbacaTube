@@ -1,5 +1,10 @@
 package io.github.degipe.youtubewhitelist.feature.kid.ui.channel
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import io.github.degipe.youtubewhitelist.feature.kid.ui.LocalKioskMode
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,8 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -73,7 +77,7 @@ fun ChannelDetailScreen(
                         TextField(
                             value = searchQuery,
                             onValueChange = viewModel::onSearchQueryChanged,
-                            placeholder = { Text("Search videos...") },
+                            placeholder = { Text("Buscar vídeos...") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(
@@ -112,7 +116,7 @@ fun ChannelDetailScreen(
                     }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Voltar"
                         )
                     }
                 },
@@ -122,15 +126,15 @@ fun ChannelDetailScreen(
                             IconButton(onClick = { viewModel.onClearSearch() }) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear search"
+                                    contentDescription = "Limpar busca"
                                 )
                             }
                         }
-                    } else {
+                    } else if (!LocalKioskMode.current) {
                         IconButton(onClick = { isSearchActive = true }) {
                             Icon(
                                 imageVector = Icons.Default.Search,
-                                contentDescription = "Search"
+                                contentDescription = "Buscar"
                             )
                         }
                     }
@@ -158,13 +162,13 @@ fun ChannelDetailScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = uiState.error ?: "Unknown error",
+                            text = uiState.error ?: "Erro desconhecido",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.error
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(onClick = viewModel::retry) {
-                            Text("Retry")
+                            Text("Tentar de novo")
                         }
                     }
                 }
@@ -177,18 +181,20 @@ fun ChannelDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isNotBlank()) "No videos found" else "No videos in this channel yet",
+                        text = if (searchQuery.isNotBlank()) "Nenhum vídeo encontrado" else "Ainda não há vídeos neste canal",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             else -> {
-                LazyColumn(
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(320.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
                 ) {
                     items(uiState.videos, key = { it.videoId }) { video ->
@@ -198,7 +204,7 @@ fun ChannelDetailScreen(
                         )
                     }
                     if (uiState.hasMorePages) {
-                        item(key = "load_more") {
+                        item(key = "load_more", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                             LaunchedEffect(Unit) {
                                 viewModel.loadMore()
                             }
@@ -218,45 +224,50 @@ fun ChannelDetailScreen(
     }
 }
 
+/** YouTube-style video card: big rounded thumbnail, then the title and channel name. */
 @Composable
 private fun ChannelVideoCard(
     video: PlaylistVideo,
     onClick: () -> Unit
 ) {
-    Card(
+    var focused by remember { mutableStateOf(false) }
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .then(
+                if (focused) Modifier.border(
+                    width = 3.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+                ) else Modifier
+            )
+            .padding(4.dp)
             .clickable(onClick = onClick)
     ) {
-        Row(
+        AsyncImage(
+            model = video.thumbnailUrl,
+            contentDescription = video.title,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = video.title,
-                modifier = Modifier
-                    .width(160.dp)
-                    .aspectRatio(16f / 9f),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = video.channelTitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+                .aspectRatio(16f / 9f)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = video.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = video.channelTitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

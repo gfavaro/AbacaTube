@@ -61,6 +61,10 @@ class ChannelDetailViewModelTest {
         every { channelVideoCacheRepository.getVideos("UC123") } returns cachedVideosFlow
         every { channelVideoCacheRepository.searchVideos("UC123", any()) } returns searchResultsFlow
         coEvery { channelVideoCacheRepository.clearCache("UC123") } returns Unit
+        // A channel id without the "UC" prefix (exercises the API fallback)
+        every { channelVideoCacheRepository.getVideos("legacy123") } returns cachedVideosFlow
+        every { channelVideoCacheRepository.searchVideos("legacy123", any()) } returns searchResultsFlow
+        coEvery { channelVideoCacheRepository.clearCache("legacy123") } returns Unit
         coEvery { channelVideoCacheRepository.cacheVideos("UC123", any()) } coAnswers {
             val videos = secondArg<List<PlaylistVideo>>()
             cachedVideosFlow.value = cachedVideosFlow.value + videos
@@ -130,14 +134,27 @@ class ChannelDetailViewModelTest {
     }
 
     @Test
-    fun `error state when channel fetch fails`() = runTest(testDispatcher) {
-        coEvery { youTubeApiRepository.getChannelById("UC123") } returns AppResult.Error("API error: 404")
+    fun `error state when channel lookup fails for a non-UC id`() = runTest(testDispatcher) {
+        coEvery { youTubeApiRepository.getChannelById("legacy123") } returns AppResult.Error("API error: 404")
 
-        val viewModel = createViewModel()
+        val viewModel = createViewModel(channelId = "legacy123")
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.error).isEqualTo("API error: 404")
+        assertThat(viewModel.uiState.value.error).contains("Não foi possível carregar os vídeos do canal")
         assertThat(viewModel.uiState.value.isLoading).isFalse()
+    }
+
+    @Test
+    fun `uploads playlist is derived from the channel id without an API lookup`() = runTest(testDispatcher) {
+        coEvery { youTubeApiRepository.getPlaylistItemsPage("UU123", null) } returns AppResult.Success(
+            PaginatedPlaylistResult(listOf(makeVideo("v1", "Video 1", 0)), null)
+        )
+
+        createViewModel()
+        advanceUntilIdle()
+
+        io.mockk.coVerify(exactly = 0) { youTubeApiRepository.getChannelById(any()) }
+        io.mockk.coVerify { youTubeApiRepository.getPlaylistItemsPage("UU123", null) }
     }
 
     @Test
@@ -155,18 +172,18 @@ class ChannelDetailViewModelTest {
     @Test
     fun `error when uploads playlist is null`() = runTest(testDispatcher) {
         val channelNoUploads = testChannel.copy(uploadsPlaylistId = null)
-        coEvery { youTubeApiRepository.getChannelById("UC123") } returns AppResult.Success(channelNoUploads)
+        coEvery { youTubeApiRepository.getChannelById("legacy123") } returns AppResult.Success(channelNoUploads)
 
-        val viewModel = createViewModel()
+        val viewModel = createViewModel(channelId = "legacy123")
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.error).contains("uploads playlist not found")
+        assertThat(viewModel.uiState.value.error).contains("Não foi possível carregar os vídeos do canal")
         assertThat(viewModel.uiState.value.isLoading).isFalse()
     }
 
     @Test
     fun `retry reloads videos`() = runTest(testDispatcher) {
-        coEvery { youTubeApiRepository.getChannelById("UC123") } returns AppResult.Error("Network error")
+        coEvery { youTubeApiRepository.getPlaylistItemsPage("UU123", null) } returns AppResult.Error("Network error")
 
         val viewModel = createViewModel()
         advanceUntilIdle()
@@ -174,7 +191,6 @@ class ChannelDetailViewModelTest {
         assertThat(viewModel.uiState.value.error).isNotNull()
 
         val videos = listOf(makeVideo("v1", "Video 1", 0))
-        coEvery { youTubeApiRepository.getChannelById("UC123") } returns AppResult.Success(testChannel)
         coEvery { youTubeApiRepository.getPlaylistItemsPage("UU123", null) } returns AppResult.Success(
             PaginatedPlaylistResult(videos, null)
         )

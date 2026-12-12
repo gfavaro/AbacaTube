@@ -10,6 +10,7 @@ import io.github.degipe.youtubewhitelist.core.data.model.YouTubeMetadata
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.network.api.YouTubeApiService
 import io.github.degipe.youtubewhitelist.core.network.dto.ThumbnailSet
+import io.github.degipe.youtubewhitelist.core.network.di.InvidiousEnabled
 import io.github.degipe.youtubewhitelist.core.network.invidious.InvidiousApiService
 import io.github.degipe.youtubewhitelist.core.network.invidious.InvidiousInstanceManager
 import io.github.degipe.youtubewhitelist.core.network.oembed.OEmbedService
@@ -26,6 +27,7 @@ class HybridYouTubeRepositoryImpl @Inject constructor(
     private val rssFeedParser: RssFeedParser,
     private val invidiousApiService: InvidiousApiService,
     private val invidiousInstanceManager: InvidiousInstanceManager,
+    @InvidiousEnabled private val invidiousEnabled: Boolean,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : YouTubeApiRepository {
 
@@ -379,6 +381,7 @@ class HybridYouTubeRepositoryImpl @Inject constructor(
     private suspend fun <T> withInvidiousFallback(
         block: suspend (baseUrl: String) -> AppResult<T>
     ): AppResult<T>? {
+        if (!invidiousEnabled) return null
         // Try up to 3 instances
         repeat(3) {
             val baseUrl = invidiousInstanceManager.getHealthyInstance() ?: return null

@@ -140,40 +140,36 @@ class ChannelDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             channelVideoCacheRepository.clearCache(channelId)
 
-            when (val channelResult = youTubeApiRepository.getChannelById(channelId)) {
-                is AppResult.Success -> {
-                    val playlistId = channelResult.data.uploadsPlaylistId
-                    if (playlistId == null) {
-                        _controlState.value = ControlState(
-                            isLoading = false,
-                            error = "Channel uploads playlist not found"
-                        )
-                        return@launch
-                    }
-                    uploadsPlaylistId = playlistId
+            // A channel's uploads playlist is always "UU" + the channel ID without its "UC"
+            // prefix, so no API call (and no API key) is needed. The metadata lookup is only a
+            // fallback for IDs that don't follow that pattern.
+            val playlistId = channelId.takeIf { it.startsWith("UC") }
+                ?.let { "UU${it.removePrefix("UC")}" }
+                ?: (youTubeApiRepository.getChannelById(channelId) as? AppResult.Success)
+                    ?.data?.uploadsPlaylistId
+            if (playlistId == null) {
+                _controlState.value = ControlState(
+                    isLoading = false,
+                    error = "Não foi possível carregar os vídeos do canal"
+                )
+                return@launch
+            }
+            uploadsPlaylistId = playlistId
 
-                    when (val videosResult = youTubeApiRepository.getPlaylistItemsPage(playlistId, null)) {
-                        is AppResult.Success -> {
-                            val page = videosResult.data
-                            channelVideoCacheRepository.cacheVideos(channelId, page.videos)
-                            nextPageToken = page.nextPageToken
-                            _controlState.value = ControlState(
-                                isLoading = false,
-                                hasMorePages = page.nextPageToken != null
-                            )
-                        }
-                        is AppResult.Error -> {
-                            _controlState.value = ControlState(
-                                isLoading = false,
-                                error = videosResult.message
-                            )
-                        }
-                    }
+            when (val videosResult = youTubeApiRepository.getPlaylistItemsPage(playlistId, null)) {
+                is AppResult.Success -> {
+                    val page = videosResult.data
+                    channelVideoCacheRepository.cacheVideos(channelId, page.videos)
+                    nextPageToken = page.nextPageToken
+                    _controlState.value = ControlState(
+                        isLoading = false,
+                        hasMorePages = page.nextPageToken != null
+                    )
                 }
                 is AppResult.Error -> {
                     _controlState.value = ControlState(
                         isLoading = false,
-                        error = channelResult.message
+                        error = videosResult.message
                     )
                 }
             }

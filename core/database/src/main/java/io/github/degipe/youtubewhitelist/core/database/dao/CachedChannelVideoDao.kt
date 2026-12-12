@@ -3,6 +3,7 @@ package io.github.degipe.youtubewhitelist.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import androidx.room.Transaction
 import io.github.degipe.youtubewhitelist.core.database.entity.CachedChannelVideoEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -20,6 +21,12 @@ interface CachedChannelVideoDao {
 
     @Query("DELETE FROM cached_channel_videos WHERE channelId = :channelId")
     suspend fun deleteByChannel(channelId: String)
+
+    @Transaction
+    suspend fun replaceVideos(channelId: String, videos: List<CachedChannelVideoEntity>) {
+        deleteByChannel(channelId)
+        upsertAll(videos)
+    }
 
     @Query("SELECT MAX(position) FROM cached_channel_videos WHERE channelId = :channelId")
     suspend fun getMaxPosition(channelId: String): Int?

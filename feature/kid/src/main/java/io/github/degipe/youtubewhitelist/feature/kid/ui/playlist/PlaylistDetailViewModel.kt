@@ -9,10 +9,16 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.update
 
 data class PlaylistDetailUiState(
     val videos: List<PlaylistVideo> = emptyList(),
@@ -23,6 +29,7 @@ data class PlaylistDetailUiState(
 @HiltViewModel(assistedFactory = PlaylistDetailViewModel.Factory::class)
 class PlaylistDetailViewModel @AssistedInject constructor(
     private val youTubeApiRepository: YouTubeApiRepository,
+    private val channelVideoCacheRepository: ChannelVideoCacheRepository,
     @Assisted("profileId") private val profileId: String,
     @Assisted("playlistId") private val playlistId: String
 ) : ViewModel() {
@@ -49,6 +56,28 @@ class PlaylistDetailViewModel @AssistedInject constructor(
     private fun loadPlaylistItems() {
         _uiState.value = PlaylistDetailUiState(isLoading = true)
         viewModelScope.launch {
+            if (playlistId.startsWith("curated:$profileId:")) {
+                val cached = channelVideoCacheRepository.getVideos(playlistId).first()
+                _uiState.value = PlaylistDetailUiState(
+                    videos = cached,
+                    isLoading = false
+                )
+                val semaphore = Semaphore(8)
+                cached.map { video -> async {
+                    if (video.title != video.videoId) return@async
+                    semaphore.withPermit {
+                        val result = youTubeApiRepository.getVideoById(video.videoId)
+                        if (result is AppResult.Success) {
+                            val resolved = video.copy(title = result.data.title,
+                                thumbnailUrl = result.data.thumbnailUrl, channelTitle = result.data.channelTitle)
+                            _uiState.update { state -> state.copy(videos = state.videos.map {
+                                if (it.videoId == resolved.videoId) resolved else it
+                            }) }
+                        }
+                    }
+                } }.forEach { it.await() }
+                return@launch
+            }
             when (val result = youTubeApiRepository.getPlaylistItems(playlistId)) {
                 is AppResult.Success -> {
                     _uiState.value = PlaylistDetailUiState(

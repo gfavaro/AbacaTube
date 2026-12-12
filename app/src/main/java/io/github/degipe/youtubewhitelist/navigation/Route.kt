@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface Route {
+    @Serializable data object TvSync : Route
     @Serializable data object Splash : Route
     @Serializable data object SignIn : Route
     @Serializable data object PinSetup : Route
@@ -24,7 +25,8 @@ sealed interface Route {
         val profileId: String,
         val videoId: String,
         val videoTitle: String = "",
-        val channelTitle: String? = null
+        val channelTitle: String? = null,
+        val channelId: String? = null
     ) : Route
     @Serializable data class KidSearch(val profileId: String) : Route
     @Serializable data class SleepMode(val profileId: String) : Route

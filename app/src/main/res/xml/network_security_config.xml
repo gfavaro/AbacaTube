@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTPS only, except for the one home-network host that serves the allowlist JSON.
+  Change the domain below to the address in TV_LIST_URL (local.properties).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.87.10</domain>
+    </domain-config>
+</network-security-config>

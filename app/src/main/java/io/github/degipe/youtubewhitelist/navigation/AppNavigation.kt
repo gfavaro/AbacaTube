@@ -45,16 +45,32 @@ import io.github.degipe.youtubewhitelist.ui.screen.pin.PinEntryScreen
 import io.github.degipe.youtubewhitelist.ui.screen.pin.PinSetupScreen
 import io.github.degipe.youtubewhitelist.ui.screen.profile.ProfileCreationScreen
 import io.github.degipe.youtubewhitelist.ui.screen.splash.SplashScreen
+import io.github.degipe.youtubewhitelist.tv.isKioskBuild
+import io.github.degipe.youtubewhitelist.tv.TvSyncScreen
 
 @Composable
 fun AppNavigation(
     sleepTimerManager: SleepTimerManager,
     navController: NavHostController = rememberNavController()
 ) {
+    // In kiosk mode, skip Google sign-in and sync the allowlist first.
+    val startDestination: Route =
+        if (isKioskBuild(LocalContext.current)) Route.TvSync else Route.Splash
+
     NavHost(
         navController = navController,
-        startDestination = Route.Splash
+        startDestination = startDestination
     ) {
+        composable<Route.TvSync> {
+            TvSyncScreen(
+                onReady = {
+                    navController.navigate(Route.Splash) {
+                        popUpTo<Route.TvSync> { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable<Route.Splash> {
             SplashScreen(
                 onFirstRun = {
@@ -210,7 +226,8 @@ fun AppNavigation(
                             profileId = route.profileId,
                             videoId = videoId,
                             videoTitle = videoTitle,
-                            channelTitle = channelTitle
+                            channelTitle = channelTitle,
+                            channelId = route.channelId
                         )
                     )
                 }
@@ -221,7 +238,7 @@ fun AppNavigation(
             val route = backStackEntry.toRoute<Route.VideoPlayer>()
             val viewModel: VideoPlayerViewModel =
                 hiltViewModel<VideoPlayerViewModel, VideoPlayerViewModel.Factory> { factory ->
-                    factory.create(route.profileId, route.videoId, route.videoTitle, route.channelTitle)
+                    factory.create(route.profileId, route.videoId, route.videoTitle, route.channelTitle, route.channelId)
                 }
             VideoPlayerScreen(
                 viewModel = viewModel,
@@ -291,7 +308,8 @@ fun AppNavigation(
                             profileId = route.profileId,
                             videoId = videoId,
                             videoTitle = videoTitle,
-                            channelTitle = channelTitle
+                            channelTitle = channelTitle,
+                            channelId = route.playlistId.takeIf { it.startsWith("curated:${route.profileId}:") }
                         )
                     )
                 }

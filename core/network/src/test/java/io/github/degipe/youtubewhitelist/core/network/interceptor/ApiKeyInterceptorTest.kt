@@ -34,6 +34,19 @@ class ApiKeyInterceptorTest {
     }
 
     @Test
+    fun `blank api key sends nothing`() {
+        val chain = mockk<Interceptor.Chain>()
+        every { chain.request() } returns Request.Builder()
+            .url("https://www.googleapis.com/youtube/v3/channels")
+            .build()
+
+        val error = runCatching { ApiKeyInterceptor("").intercept(chain) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(java.io.IOException::class.java)
+        io.mockk.verify(exactly = 0) { chain.proceed(any()) }
+    }
+
+    @Test
     fun `interceptor preserves existing query parameters`() {
         val requestSlot = slot<Request>()
         val chain = mockk<Interceptor.Chain>()

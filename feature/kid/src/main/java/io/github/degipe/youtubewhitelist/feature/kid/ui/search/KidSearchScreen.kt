@@ -73,7 +73,7 @@ fun KidSearchScreen(
                     TextField(
                         value = query,
                         onValueChange = viewModel::onQueryChanged,
-                        placeholder = { Text("Search videos, channels...") },
+                        placeholder = { Text("Buscar vídeos, canais...") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -83,7 +83,7 @@ fun KidSearchScreen(
                                 IconButton(onClick = viewModel::onClearQuery) {
                                     Icon(
                                         imageVector = Icons.Default.Clear,
-                                        contentDescription = "Clear search"
+                                        contentDescription = "Limpar busca"
                                     )
                                 }
                             }
@@ -100,7 +100,7 @@ fun KidSearchScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Voltar"
                         )
                     }
                 }
@@ -116,7 +116,7 @@ fun KidSearchScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Type to search your videos and channels",
+                        text = "Digite para buscar seus vídeos e canais",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -131,13 +131,13 @@ fun KidSearchScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No results found",
+                            text = "Nenhum resultado",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Try a different search term",
+                            text = "Tente outra palavra",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

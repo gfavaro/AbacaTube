@@ -15,7 +15,15 @@ data class ExportProfile(
     val avatarUrl: String? = null,
     val dailyLimitMinutes: Int? = null,
     val sleepPlaylistId: String? = null,
-    val whitelistItems: List<ExportWhitelistItem>
+    val whitelistItems: List<ExportWhitelistItem>,
+    val curatedPlaylists: List<ExportCuratedPlaylist> = emptyList()
+)
+
+@Serializable
+data class ExportCuratedPlaylist(
+    val id: String,
+    val title: String,
+    val videoIds: List<String>
 )
 
 @Serializable

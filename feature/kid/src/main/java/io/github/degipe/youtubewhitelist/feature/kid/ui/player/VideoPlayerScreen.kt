@@ -1,5 +1,6 @@
 package io.github.degipe.youtubewhitelist.feature.kid.ui.player
 
+import io.github.degipe.youtubewhitelist.feature.kid.ui.LocalKioskMode
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -105,8 +106,22 @@ fun VideoPlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            viewModel.onPlaybackStateChanged(false)
             if (fullscreenView != null) exitFullscreen()
         }
+    }
+
+    // Nobody touches the remote while the kids watch: keep the screen on while playing.
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            activity?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    // The queue is done: go back to the list rather than leaving the player's end screen up.
+    LaunchedEffect(uiState.queueFinished) {
+        if (uiState.queueFinished) onNavigateBack()
     }
 
     // When overlay appears (sleep timer or time limit), exit fullscreen
@@ -117,9 +132,13 @@ fun VideoPlayerScreen(
         }
     }
 
+    // TV kiosk: the video fills the screen, with no title bar and no list underneath.
+    val kiosk = LocalKioskMode.current
+
     Scaffold(
+        containerColor = if (kiosk) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            if (!kiosk) TopAppBar(
                 title = {
                     Text(
                         text = uiState.videoTitle,
@@ -131,7 +150,7 @@ fun VideoPlayerScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Voltar"
                         )
                     }
                 }
@@ -155,9 +174,9 @@ fun VideoPlayerScreen(
                         .padding(padding)
                 ) {
                     // Remaining time badge
-                    uiState.remainingTimeFormatted?.let { remaining ->
+                    uiState.remainingTimeFormatted?.takeIf { !kiosk }?.let { remaining ->
                         Text(
-                            text = "Time remaining: $remaining",
+                            text = "Tempo restante: $remaining",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -171,8 +190,9 @@ fun VideoPlayerScreen(
                     YouTubePlayer(
                         youtubeId = uiState.youtubeId,
                         shouldPause = uiState.isSleepTimerExpired || uiState.isTimeLimitReached,
-                        onVideoEnded = { viewModel.playNext() },
-                        onEmbedError = { viewModel.playNext() },
+                        onVideoEnded = { viewModel.onPlaybackFinished() },
+                        onEmbedError = { viewModel.onPlaybackFinished() },
+                        onPlayingChanged = viewModel::onPlaybackStateChanged,
                         onEnterFullscreen = { view, callback ->
                             fullscreenView = view
                             fullscreenCallback = callback
@@ -194,13 +214,13 @@ fun VideoPlayerScreen(
                             }
                         },
                         onExitFullscreen = exitFullscreen,
-                        modifier = Modifier
+                        modifier = if (kiosk) Modifier.fillMaxSize() else Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                     )
 
                     // Video info + controls
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    if (!kiosk) Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = uiState.videoTitle,
                             style = MaterialTheme.typography.titleMedium,
@@ -223,7 +243,7 @@ fun VideoPlayerScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.SkipPrevious,
-                                        contentDescription = "Previous",
+                                        contentDescription = "Anterior",
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
@@ -238,7 +258,7 @@ fun VideoPlayerScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.SkipNext,
-                                        contentDescription = "Next",
+                                        contentDescription = "Próximo",
                                         modifier = Modifier.size(32.dp)
                                     )
                                 }
@@ -247,9 +267,9 @@ fun VideoPlayerScreen(
                     }
 
                     // Up next list
-                    if (uiState.siblingVideos.size > 1) {
+                    if (!kiosk && uiState.siblingVideos.size > 1) {
                         Text(
-                            text = "Up Next",
+                            text = "A seguir",
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
@@ -286,22 +306,24 @@ fun VideoPlayerScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Text(
-                            text = "Time's Up!",
+                            text = "Acabou o tempo!",
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Your daily screen time is over.\nAsk a parent to continue.",
+                            text = "O tempo de tela de hoje acabou.\nPeça a um adulto para continuar.",
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(24.dp))
+                        if (!LocalKioskMode.current) {
                         FloatingActionButton(
                             onClick = onParentAccess,
                             containerColor = MaterialTheme.colorScheme.primary
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = "Parent Mode")
+                            Icon(Icons.Default.Lock, contentDescription = "Modo dos pais")
+                        }
                         }
                     }
                 }
@@ -326,26 +348,28 @@ fun VideoPlayerScreen(
                             tint = Color(0xFF7B68EE)
                         )
                         Text(
-                            text = "Good Night!",
+                            text = "Boa noite!",
                             style = MaterialTheme.typography.headlineLarge,
                             color = Color(0xFFB0B0D0)
                         )
                         Text(
-                            text = "Time to sleep.\nSweet dreams!",
+                            text = "Hora de dormir.\nBons sonhos!",
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             color = Color(0xFFB0B0D0).copy(alpha = 0.7f)
                         )
                         Spacer(modifier = Modifier.height(24.dp))
+                        if (!LocalKioskMode.current) {
                         FloatingActionButton(
                             onClick = onParentAccess,
                             containerColor = Color(0xFF7B68EE)
                         ) {
                             Icon(
                                 Icons.Default.Lock,
-                                contentDescription = "Parent Mode",
+                                contentDescription = "Modo dos pais",
                                 tint = Color.White
                             )
+                        }
                         }
                     }
                 }
@@ -357,12 +381,14 @@ fun VideoPlayerScreen(
 @Keep
 private class VideoEndedBridge(
     private val onVideoEnded: () -> Unit,
-    private val onEmbedError: () -> Unit
+    private val onEmbedError: () -> Unit,
+    private val onPlayingChanged: (Boolean) -> Unit
 ) {
     private val handler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
     fun onStateChange(state: Int) {
+        handler.post { onPlayingChanged(state == 1) }
         // YT.PlayerState.ENDED == 0
         if (state == 0) {
             handler.post { onVideoEnded() }
@@ -371,10 +397,7 @@ private class VideoEndedBridge(
 
     @JavascriptInterface
     fun onError(errorCode: Int) {
-        // 101, 150 = embedding disabled by video owner
-        if (errorCode == 101 || errorCode == 150) {
-            handler.post { onEmbedError() }
-        }
+        handler.post { onEmbedError() }
     }
 
     @JavascriptInterface
@@ -429,6 +452,8 @@ private fun buildYouTubePlayerHtml(videoId: String, origin: String, showControls
                             }
                         },
                         onStateChange: function(event) {
+                            // ENDED: stop the player so YouTube never draws its end screen.
+                            if (event.data === 0) { try { player.stopVideo(); } catch (e) {} }
                             if (typeof AndroidBridge !== 'undefined') {
                                 AndroidBridge.onStateChange(event.data);
                             }
@@ -453,11 +478,15 @@ private fun YouTubePlayer(
     shouldPause: Boolean = false,
     onVideoEnded: () -> Unit,
     onEmbedError: () -> Unit = {},
+    onPlayingChanged: (Boolean) -> Unit,
     onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val webViewRef = remember { mutableStateOf<WebView?>(null) }
+    // Once the video ends, cover the player with our own screen so YouTube's end-screen
+    // recommendations are never visible, however briefly, before the next video loads.
+    var ended by remember(youtubeId) { mutableStateOf(false) }
 
     // Pause video when overlay blocks playback (sleep timer / time limit)
     LaunchedEffect(shouldPause) {
@@ -483,6 +512,7 @@ private fun YouTubePlayer(
         }
     }
 
+    Box(modifier = modifier) {
     AndroidView(
         factory = { ctx ->
             WebView(ctx).apply {
@@ -500,7 +530,14 @@ private fun YouTubePlayer(
                 cookieManager.setAcceptThirdPartyCookies(this, true)
 
                 addJavascriptInterface(
-                    VideoEndedBridge(onVideoEnded, onEmbedError),
+                    VideoEndedBridge(
+                        onVideoEnded = {
+                            ended = true
+                            onVideoEnded()
+                        },
+                        onEmbedError = onEmbedError,
+                        onPlayingChanged = onPlayingChanged
+                    ),
                     "AndroidBridge"
                 )
 
@@ -536,8 +573,23 @@ private fun YouTubePlayer(
             }
         },
         update = { /* Re-creation handled by DisposableEffect keyed on youtubeId */ },
-        modifier = modifier
+        modifier = Modifier.fillMaxSize()
     )
+    if (ended) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Vídeo concluído!",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+    }
+    }
 }
 
 @Composable

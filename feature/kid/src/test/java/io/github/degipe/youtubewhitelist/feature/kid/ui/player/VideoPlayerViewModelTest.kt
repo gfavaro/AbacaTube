@@ -2,7 +2,9 @@ package io.github.degipe.youtubewhitelist.feature.kid.ui.player
 
 import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
+import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
@@ -33,6 +35,7 @@ class VideoPlayerViewModelTest {
     private lateinit var watchHistoryRepository: WatchHistoryRepository
     private lateinit var timeLimitChecker: TimeLimitChecker
     private lateinit var sleepTimerManager: SleepTimerManager
+    private lateinit var channelVideoCacheRepository: ChannelVideoCacheRepository
     private val sleepTimerStateFlow = MutableStateFlow(SleepTimerState())
     private val testDispatcher = StandardTestDispatcher()
 
@@ -59,6 +62,7 @@ class VideoPlayerViewModelTest {
         watchHistoryRepository = mockk(relaxed = true)
         timeLimitChecker = mockk()
         sleepTimerManager = mockk()
+        channelVideoCacheRepository = mockk(relaxed = true)
         every { sleepTimerManager.state } returns sleepTimerStateFlow
     }
 
@@ -75,17 +79,20 @@ class VideoPlayerViewModelTest {
         profileId: String = "profile-1",
         videoId: String = "yt-current",
         videoTitle: String = "Current Video",
-        channelTitle: String? = "Fun Channel"
+        channelTitle: String? = "Fun Channel",
+        channelId: String? = null
     ): VideoPlayerViewModel {
         return VideoPlayerViewModel(
             whitelistRepository = whitelistRepository,
             watchHistoryRepository = watchHistoryRepository,
             timeLimitChecker = timeLimitChecker,
             sleepTimerManager = sleepTimerManager,
+            channelVideoCacheRepository = channelVideoCacheRepository,
             profileId = profileId,
             videoId = videoId,
             initialVideoTitle = videoTitle,
-            channelTitle = channelTitle
+            channelTitle = channelTitle,
+            channelId = channelId
         )
     }
 
@@ -221,6 +228,58 @@ class VideoPlayerViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-v2")
+    }
+
+    @Test
+    fun `plays on through the channel feed when started from a channel`() = runTest(testDispatcher) {
+        val feed = listOf(
+            PlaylistVideo("yt-current", "Current Video", "https://img/c.jpg", "Fun Channel", 0),
+            PlaylistVideo("yt-feed2", "Feed Video 2", "https://img/f2.jpg", "Fun Channel", 1)
+        )
+        every { channelVideoCacheRepository.getVideos("UC1") } returns flowOf(feed)
+        setupDefaultTimeLimit()
+
+        val viewModel = createViewModel(channelId = "UC1")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.hasNext).isTrue()
+
+        viewModel.onVideoEnded(watchedSeconds = 60)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-feed2")
+        assertThat(viewModel.uiState.value.queueFinished).isFalse()
+    }
+
+    @Test
+    fun `curated queue advances only through cached playlist videos`() = runTest(testDispatcher) {
+        val key = "curated:profile-1:retro"
+        val videos = listOf(
+            PlaylistVideo("yt-current", "First", "", "", 0),
+            PlaylistVideo("yt-next", "Second", "", "", 1)
+        )
+        every { channelVideoCacheRepository.getVideos(key) } returns flowOf(videos)
+        setupDefaultTimeLimit()
+        val viewModel = createViewModel(channelId = key)
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaybackFinished()
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-next")
+        viewModel.onPlaybackFinished()
+        assertThat(viewModel.uiState.value.queueFinished).isTrue()
+    }
+
+    @Test
+    fun `queue is finished when the last video ends`() = runTest(testDispatcher) {
+        every { whitelistRepository.getVideosByChannelTitle("profile-1", "Fun Channel") } returns flowOf(listOf(currentVideo))
+        setupDefaultTimeLimit()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.queueFinished).isFalse()
+
+        viewModel.onVideoEnded(watchedSeconds = 60)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.queueFinished).isTrue()
     }
 
     @Test

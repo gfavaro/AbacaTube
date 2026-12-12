@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -21,6 +23,7 @@ import org.junit.Test
 class PlaylistDetailViewModelTest {
 
     private lateinit var youTubeApiRepository: YouTubeApiRepository
+    private lateinit var cache: ChannelVideoCacheRepository
     private val testDispatcher = StandardTestDispatcher()
 
     private fun makeVideo(videoId: String, title: String, position: Int = 0) = PlaylistVideo(
@@ -35,6 +38,7 @@ class PlaylistDetailViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         youTubeApiRepository = mockk()
+        cache = mockk()
     }
 
     @After
@@ -48,9 +52,20 @@ class PlaylistDetailViewModelTest {
     ): PlaylistDetailViewModel {
         return PlaylistDetailViewModel(
             youTubeApiRepository = youTubeApiRepository,
+            channelVideoCacheRepository = cache,
             profileId = profileId,
             playlistId = playlistId
         )
+    }
+
+    @Test
+    fun `curated playlist loads from the profile cache`() = runTest(testDispatcher) {
+        val videos = listOf(makeVideo("video1", "Approved video"))
+        io.mockk.every { cache.getVideos("curated:profile-1:retro") } returns flowOf(videos)
+        val viewModel = createViewModel(playlistId = "curated:profile-1:retro")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.videos).isEqualTo(videos)
+        coVerify(exactly = 0) { youTubeApiRepository.getPlaylistItems(any()) }
     }
 
     @Test

@@ -1,5 +1,12 @@
 package io.github.degipe.youtubewhitelist.feature.kid.ui.home
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.border
+import io.github.degipe.youtubewhitelist.feature.kid.ui.LocalKioskMode
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,18 +68,21 @@ fun KidHomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     // Block back button in kid mode — only parent can exit via PIN
-    BackHandler { /* Intentionally empty — prevents exiting kid mode */ }
+    // On a TV the parent exits with Back; on a phone, Back is blocked so the child can't leave kid mode.
+    BackHandler(enabled = !LocalKioskMode.current) { /* intentionally empty */ }
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onParentAccess,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Lock,
-                    contentDescription = "Parent Mode"
-                )
+            if (!LocalKioskMode.current) {
+                FloatingActionButton(
+                    onClick = onParentAccess,
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "Modo dos pais"
+                    )
+                }
             }
         }
     ) { padding ->
@@ -119,22 +130,24 @@ fun KidHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Text(
-                            text = "Time's Up!",
+                            text = "Acabou o tempo!",
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Your daily screen time is over.\nAsk a parent to continue.",
+                            text = "O tempo de tela de hoje acabou.\nPeça a um adulto para continuar.",
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(24.dp))
+                        if (!LocalKioskMode.current) {
                         FloatingActionButton(
                             onClick = onParentAccess,
                             containerColor = MaterialTheme.colorScheme.primary
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = "Parent Mode")
+                            Icon(Icons.Default.Lock, contentDescription = "Modo dos pais")
+                        }
                         }
                     }
                 }
@@ -159,26 +172,28 @@ fun KidHomeScreen(
                             tint = Color(0xFF7B68EE)
                         )
                         Text(
-                            text = "Good Night!",
+                            text = "Boa noite!",
                             style = MaterialTheme.typography.headlineLarge,
                             color = Color(0xFFB0B0D0)
                         )
                         Text(
-                            text = "Time to sleep.\nSweet dreams!",
+                            text = "Hora de dormir.\nBons sonhos!",
                             style = MaterialTheme.typography.bodyLarge,
                             textAlign = TextAlign.Center,
                             color = Color(0xFFB0B0D0).copy(alpha = 0.7f)
                         )
                         Spacer(modifier = Modifier.height(24.dp))
+                        if (!LocalKioskMode.current) {
                         FloatingActionButton(
                             onClick = onParentAccess,
                             containerColor = Color(0xFF7B68EE)
                         ) {
                             Icon(
                                 Icons.Default.Lock,
-                                contentDescription = "Parent Mode",
+                                contentDescription = "Modo dos pais",
                                 tint = Color.White
                             )
+                        }
                         }
                     }
                 }
@@ -197,16 +212,41 @@ private fun EmptyContent(profileName: String, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = if (profileName.isNotEmpty()) "Hi $profileName!" else "My Videos",
+            text = if (profileName.isNotEmpty()) "Oi, $profileName!" else "Meus vídeos",
             style = MaterialTheme.typography.headlineLarge,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "No whitelisted content yet. Ask a parent to add videos!",
+            text = "Ainda não há vídeos. Peça a um adulto para adicionar!",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
+        )
+    }
+}
+
+/** Logo: the avocado play icon followed by the AbacaTube wordmark, like the YouTube logo. */
+@Composable
+private fun AbacaTubeLogo() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(io.github.degipe.youtubewhitelist.feature.kid.R.drawable.ic_avocado),
+            contentDescription = null,
+            modifier = Modifier.size(52.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Abaca",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = "Tube",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = MaterialTheme.colorScheme.secondary
         )
     }
 }
@@ -234,15 +274,21 @@ private fun KidHomeContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = if (uiState.profileName.isNotEmpty()) "Hi ${uiState.profileName}!" else "My Videos",
-                style = MaterialTheme.typography.headlineMedium
-            )
-            IconButton(onClick = onSearchClick) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search"
+            if (LocalKioskMode.current) {
+                AbacaTubeLogo()
+            } else {
+                Text(
+                    text = if (uiState.profileName.isNotEmpty()) "Oi, ${uiState.profileName}!" else "Meus vídeos",
+                    style = MaterialTheme.typography.headlineMedium
                 )
+            }
+            if (!LocalKioskMode.current) {
+                IconButton(onClick = onSearchClick) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Buscar"
+                    )
+                }
             }
         }
 
@@ -252,7 +298,7 @@ private fun KidHomeContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Time remaining: $remaining",
+                    text = "Tempo restante: $remaining",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
@@ -266,16 +312,18 @@ private fun KidHomeContent(
         // Channels section
         if (uiState.channels.isNotEmpty()) {
             Text(
-                text = "Channels",
-                style = MaterialTheme.typography.titleMedium
+                text = "Canais",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
+            val perRow = if (LocalKioskMode.current) 4 else 2
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                uiState.channels.chunked(2).forEach { rowItems ->
+                uiState.channels.chunked(perRow).forEach { rowItems ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         rowItems.forEach { channel ->
@@ -285,8 +333,8 @@ private fun KidHomeContent(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        // Fill empty space if odd number
-                        if (rowItems.size == 1) {
+                        // Keep the last row's tiles the same width as the others
+                        repeat(perRow - rowItems.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
@@ -297,7 +345,7 @@ private fun KidHomeContent(
         // Videos section
         if (uiState.recentVideos.isNotEmpty()) {
             Text(
-                text = "Videos",
+                text = "Vídeos",
                 style = MaterialTheme.typography.titleMedium
             )
             LazyRow(
@@ -355,39 +403,49 @@ private fun KidHomeContent(
     }
 }
 
+/** Channel tile: big 16:9 picture, name underneath. Grows slightly and gets a green ring when focused. */
 @Composable
 private fun ChannelCard(
     channel: WhitelistItem,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    var focused by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1f,
+        label = "channelTileScale"
+    )
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Column(
         modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
+            )
             .clickable(onClick = onClick)
     ) {
-        Column(
+        AsyncImage(
+            model = channel.thumbnailUrl,
+            contentDescription = channel.title,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            AsyncImage(
-                model = channel.thumbnailUrl,
-                contentDescription = channel.title,
-                modifier = Modifier
-                    .size(80.dp)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = channel.title,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
+                .aspectRatio(16f / 9f)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Crop
+        )
+        Text(
+            text = channel.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            minLines = 2,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        )
     }
 }
 

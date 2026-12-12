@@ -21,6 +21,13 @@ class WatchHistoryRepositoryImpl @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : WatchHistoryRepository {
 
+    override suspend fun recordPlaybackChunk(sessionId: String, profileId: String, videoId: String, videoTitle: String, watchedSeconds: Int) = withContext(ioDispatcher) {
+        watchHistoryDao.addPlaybackChunk(WatchHistoryEntity(
+            id = sessionId, kidProfileId = profileId, videoId = videoId, videoTitle = videoTitle,
+            watchedSeconds = watchedSeconds, watchedAt = System.currentTimeMillis()
+        ))
+    }
+
     override suspend fun recordWatch(
         profileId: String,
         videoId: String,

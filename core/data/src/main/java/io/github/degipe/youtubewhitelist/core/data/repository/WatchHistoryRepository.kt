@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface WatchHistoryRepository {
     suspend fun recordWatch(profileId: String, videoId: String, videoTitle: String, watchedSeconds: Int)
+    suspend fun recordPlaybackChunk(sessionId: String, profileId: String, videoId: String, videoTitle: String, watchedSeconds: Int)
     fun getRecentHistory(profileId: String, limit: Int = 50): Flow<List<WatchHistory>>
     suspend fun getWatchStats(profileId: String, sinceTimestamp: Long): WatchStats
     suspend fun getTotalWatchedSecondsToday(profileId: String): Int

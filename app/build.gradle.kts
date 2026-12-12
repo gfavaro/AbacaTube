@@ -45,12 +45,19 @@ android {
         // Priority: local.properties > built-in key
         // Built-in key ensures app works without local.properties (e.g., F-Droid builds)
         // API keys are not secret — they are visible in every APK
+        // Fork change: no borrowed upstream key. Empty means RSS/oEmbed/Invidious only.
         val youtubeApiKey = localProperties.getProperty("YOUTUBE_API_KEY", "")
-            .ifEmpty { "AIzaSyAXXg4oIzROnKYzVBjuRY8dDgwc2jnIzF4" }
         buildConfigField(
             "String",
             "YOUTUBE_API_KEY",
             "\"$youtubeApiKey\""
+        )
+
+        // TV mode: URL of the allowlist JSON served from the home network (local.properties)
+        buildConfigField(
+            "String",
+            "TV_LIST_URL",
+            "\"${providers.gradleProperty("tvListUrl").orNull ?: localProperties.getProperty("TV_LIST_URL", "")}\""
         )
 
         // Google OAuth 2.0 Client ID from local.properties
@@ -114,6 +121,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.room.ktx)
     // Feature modules
     implementation(project(":feature:parent"))
     implementation(project(":feature:kid"))

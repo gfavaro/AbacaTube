@@ -6,17 +6,25 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
+import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerStatus
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitChecker
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import android.os.SystemClock
+import java.util.UUID
 
 data class VideoPlayerUiState(
     val videoId: String = "",
@@ -30,7 +38,9 @@ data class VideoPlayerUiState(
     val error: String? = null,
     val remainingTimeFormatted: String? = null,
     val isTimeLimitReached: Boolean = false,
-    val isSleepTimerExpired: Boolean = false
+    val isSleepTimerExpired: Boolean = false,
+    /** The last video in the queue has ended: the screen goes back instead of showing suggestions. */
+    val queueFinished: Boolean = false
 )
 
 @HiltViewModel(assistedFactory = VideoPlayerViewModel.Factory::class)
@@ -39,10 +49,12 @@ class VideoPlayerViewModel @AssistedInject constructor(
     private val watchHistoryRepository: WatchHistoryRepository,
     private val timeLimitChecker: TimeLimitChecker,
     private val sleepTimerManager: SleepTimerManager,
+    private val channelVideoCacheRepository: ChannelVideoCacheRepository,
     @Assisted("profileId") private val profileId: String,
     @Assisted("videoId") private val videoId: String,
     @Assisted("videoTitle") private val initialVideoTitle: String,
-    @Assisted("channelTitle") private val channelTitle: String?
+    @Assisted("channelTitle") private val channelTitle: String?,
+    @Assisted("channelId") private val channelId: String?
 ) : ViewModel() {
 
     @AssistedFactory
@@ -51,7 +63,8 @@ class VideoPlayerViewModel @AssistedInject constructor(
             @Assisted("profileId") profileId: String,
             @Assisted("videoId") videoId: String,
             @Assisted("videoTitle") videoTitle: String,
-            @Assisted("channelTitle") channelTitle: String?
+            @Assisted("channelTitle") channelTitle: String?,
+            @Assisted("channelId") channelId: String?
         ): VideoPlayerViewModel
     }
 
@@ -59,6 +72,9 @@ class VideoPlayerViewModel @AssistedInject constructor(
     val uiState: StateFlow<VideoPlayerUiState> = _uiState.asStateFlow()
 
     private var siblingsJob: Job? = null
+    private var playbackJob: Job? = null
+    private var playbackStartedAt: Long? = null
+    private var playbackSessionId = UUID.randomUUID().toString()
 
     init {
         loadVideo()
@@ -76,12 +92,18 @@ class VideoPlayerViewModel @AssistedInject constructor(
     }
 
     private fun loadSiblings() {
-        if (channelTitle == null) return
+        // Queue: the channel's feed when playing from a channel (newest first), otherwise the
+        // allowlisted videos from the same channel title.
+        val queue: Flow<List<WhitelistItem>> = when {
+            channelId != null -> channelVideoCacheRepository.getVideos(channelId)
+                .map { videos -> videos.map { it.toQueueItem() } }
+            channelTitle != null -> whitelistRepository.getVideosByChannelTitle(profileId, channelTitle)
+            else -> return
+        }
 
         siblingsJob?.cancel()
         siblingsJob = viewModelScope.launch {
-            whitelistRepository.getVideosByChannelTitle(profileId, channelTitle)
-                .collect { siblings ->
+            queue.collect { siblings ->
                     val currentIdx = siblings.indexOfFirst { it.youtubeId == _uiState.value.youtubeId }
                     _uiState.value = _uiState.value.copy(
                         siblingVideos = siblings,
@@ -127,14 +149,66 @@ class VideoPlayerViewModel @AssistedInject constructor(
 
             if (state.hasNext) {
                 navigateToIndex(state.currentIndex + 1)
+            } else {
+                _uiState.value = _uiState.value.copy(queueFinished = true)
             }
         }
     }
+
+    private fun PlaylistVideo.toQueueItem() = WhitelistItem(
+        id = videoId,
+        kidProfileId = profileId,
+        type = WhitelistItemType.VIDEO,
+        youtubeId = videoId,
+        title = title,
+        thumbnailUrl = thumbnailUrl,
+        channelTitle = channelTitle,
+        addedAt = 0L
+    )
 
     fun playNext() {
         val state = _uiState.value
         if (state.hasNext) {
             navigateToIndex(state.currentIndex + 1)
+        }
+    }
+
+    fun onPlaybackFinished() {
+        onPlaybackStateChanged(false)
+        if (_uiState.value.hasNext) {
+            playNext()
+        } else {
+            _uiState.value = _uiState.value.copy(queueFinished = true)
+        }
+    }
+
+    fun onPlaybackStateChanged(playing: Boolean) {
+        if (playing && playbackStartedAt == null) {
+            playbackStartedAt = SystemClock.elapsedRealtime()
+            playbackJob = viewModelScope.launch {
+                while (true) {
+                    delay(5_000)
+                    recordPlaybackChunk()
+                }
+            }
+        } else if (!playing) {
+            playbackJob?.cancel()
+            playbackJob = null
+            recordPlaybackChunk()
+            playbackStartedAt = null
+        }
+    }
+
+    private fun recordPlaybackChunk() {
+        val start = playbackStartedAt ?: return
+        val now = SystemClock.elapsedRealtime()
+        val seconds = ((now - start) / 1_000).toInt()
+        if (seconds <= 0) return
+        playbackStartedAt = start + seconds * 1_000L
+        val state = _uiState.value
+        val sessionId = playbackSessionId
+        viewModelScope.launch {
+            watchHistoryRepository.recordPlaybackChunk(sessionId, profileId, state.youtubeId, state.videoTitle, seconds)
         }
     }
 
@@ -153,6 +227,8 @@ class VideoPlayerViewModel @AssistedInject constructor(
         val siblings = _uiState.value.siblingVideos
         if (index < 0 || index >= siblings.size) return
 
+        onPlaybackStateChanged(false)
+        playbackSessionId = UUID.randomUUID().toString()
         val nextItem = siblings[index]
         _uiState.value = _uiState.value.copy(
             videoId = nextItem.youtubeId,

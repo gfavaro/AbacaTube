@@ -33,6 +33,59 @@ class RssFeedParserTest {
     }
 
     @Test
+    fun `parses a real YouTube feed that uses the 2015 yt namespace`() {
+        // Same shape as https://www.youtube.com/feeds/videos.xml?channel_id=... returns today.
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+                  xmlns:media="http://search.yahoo.com/mrss/"
+                  xmlns="http://www.w3.org/2005/Atom">
+             <title>Real Channel</title>
+             <entry>
+              <id>yt:video:VmkjmcGz4GE</id>
+              <yt:videoId>VmkjmcGz4GE</yt:videoId>
+              <yt:channelId>UCexample</yt:channelId>
+              <title>Fruits of the Holy Spirit</title>
+              <published>2026-11-20T10:00:00+00:00</published>
+             </entry>
+            </feed>
+        """.trimIndent()
+
+        val entries = parser.parseXml(xml)
+
+        assertThat(entries).hasSize(1)
+        assertThat(entries[0].videoId).isEqualTo("VmkjmcGz4GE")
+        assertThat(entries[0].title).isEqualTo("Fruits of the Holy Spirit")
+        assertThat(entries[0].channelTitle).isEqualTo("Real Channel")
+    }
+
+    @Test
+    fun `Shorts are dropped from the feed`() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns="http://www.w3.org/2005/Atom">
+             <title>Mixed Channel</title>
+             <entry>
+              <yt:videoId>SHORT000001</yt:videoId>
+              <title>A Short</title>
+              <link rel="alternate" href="https://www.youtube.com/shorts/SHORT000001"/>
+              <published>2026-11-20T10:00:00+00:00</published>
+             </entry>
+             <entry>
+              <yt:videoId>LONG0000001</yt:videoId>
+              <title>A Real Video</title>
+              <link rel="alternate" href="https://www.youtube.com/watch?v=LONG0000001"/>
+              <published>2026-11-19T10:00:00+00:00</published>
+             </entry>
+            </feed>
+        """.trimIndent()
+
+        val entries = parser.parseXml(xml)
+
+        assertThat(entries.map { it.videoId }).containsExactly("LONG0000001")
+    }
+
+    @Test
     fun `empty feed returns empty list`() {
         val xml = """
             <?xml version="1.0" encoding="UTF-8"?>

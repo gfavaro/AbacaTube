@@ -62,7 +62,7 @@ fun PlaylistDetailScreen(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back"
+                            contentDescription = "Voltar"
                         )
                     }
                 }
@@ -95,7 +95,7 @@ fun PlaylistDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(onClick = viewModel::retry) {
-                            Text("Retry")
+                            Text("Tentar de novo")
                         }
                     }
                 }
@@ -108,7 +108,7 @@ fun PlaylistDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No videos in this playlist yet",
+                        text = "Ainda não há vídeos nesta playlist",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

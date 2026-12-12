@@ -62,15 +62,18 @@ class HybridYouTubeRepositoryImplTest {
         rssFeedParser = mockk()
         invidiousApiService = mockk()
         invidiousInstanceManager = mockk()
-        repository = HybridYouTubeRepositoryImpl(
-            youTubeApiService = apiService,
-            oEmbedService = oEmbedService,
-            rssFeedParser = rssFeedParser,
-            invidiousApiService = invidiousApiService,
-            invidiousInstanceManager = invidiousInstanceManager,
-            ioDispatcher = testDispatcher
-        )
+        repository = createRepository(invidiousEnabled = true)
     }
+
+    private fun createRepository(invidiousEnabled: Boolean) = HybridYouTubeRepositoryImpl(
+        youTubeApiService = apiService,
+        oEmbedService = oEmbedService,
+        rssFeedParser = rssFeedParser,
+        invidiousApiService = invidiousApiService,
+        invidiousInstanceManager = invidiousInstanceManager,
+        invidiousEnabled = invidiousEnabled,
+        ioDispatcher = testDispatcher
+    )
 
     // === getVideoById ===
 
@@ -240,6 +243,17 @@ class HybridYouTubeRepositoryImplTest {
 
         assertThat(result).isInstanceOf(AppResult.Success::class.java)
         assertThat((result as AppResult.Success).data.title).isEqualTo("Test Channel")
+    }
+
+    @Test
+    fun `getChannelById - API fails and Invidious disabled returns error without contacting Invidious`() = runTest(testDispatcher) {
+        repository = createRepository(invidiousEnabled = false)
+        coEvery { apiService.getChannels(any(), any(), any()) } throws IOException("API down")
+
+        val result = repository.getChannelById("UC123")
+
+        assertThat(result).isInstanceOf(AppResult.Error::class.java)
+        io.mockk.verify(exactly = 0) { invidiousInstanceManager.getHealthyInstance() }
     }
 
     // === getChannelByHandle ===
