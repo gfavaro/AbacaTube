@@ -317,9 +317,34 @@ class VideoPlayerViewModelTest {
         val viewModel = createViewModel(channelId = key)
         testDispatcher.scheduler.advanceUntilIdle()
         viewModel.onPlaybackFinished()
+        // Next-up is pending during the countdown, then advances on its own.
+        assertThat(viewModel.uiState.value.nextUp?.youtubeId).isEqualTo("yt-next")
+        testDispatcher.scheduler.advanceUntilIdle()
         assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-next")
+        assertThat(viewModel.uiState.value.nextUp).isNull()
         viewModel.onPlaybackFinished()
         assertThat(viewModel.uiState.value.queueFinished).isTrue()
+    }
+
+    @Test
+    fun `cancelling next-up during the countdown finishes the queue`() = runTest(testDispatcher) {
+        val siblings = listOf(currentVideo, makeVideo("v2", "Next Video"))
+        every { whitelistRepository.getVideosByChannelTitle("profile-1", "Fun Channel") } returns flowOf(siblings)
+        setupDefaultTimeLimit()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onVideoEnded(watchedSeconds = 60)
+        testDispatcher.scheduler.advanceTimeBy(4_999)
+        testDispatcher.scheduler.runCurrent()
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-current")
+        assertThat(viewModel.uiState.value.nextUp?.youtubeId).isEqualTo("yt-v2")
+
+        viewModel.cancelNextUp()
+        assertThat(viewModel.uiState.value.nextUp).isNull()
+        assertThat(viewModel.uiState.value.queueFinished).isTrue()
+        assertThat(viewModel.uiState.value.youtubeId).isEqualTo("yt-current")
     }
 
     @Test

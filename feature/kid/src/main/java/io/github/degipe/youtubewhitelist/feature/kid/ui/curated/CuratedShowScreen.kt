@@ -20,9 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,19 +74,6 @@ fun CuratedShowScreen(
                         )
                     }
                 },
-                actions = {
-                    IconButton(onClick = viewModel::toggleShuffle) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = "Ordem aleatória",
-                            tint = if (uiState.isShuffled) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
-                }
             )
         }
     ) { padding ->
@@ -120,6 +110,22 @@ fun CuratedShowScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(16.dp)
                 ) {
+                    item {
+                        CuratedShowHero(
+                            showTitle = showTitle,
+                            videos = uiState.videos,
+                            watchedVideoIds = uiState.watchedVideoIds,
+                            isShuffled = uiState.isShuffled,
+                            onPlay = { video ->
+                                onVideoClick(
+                                    video.videoId,
+                                    video.title,
+                                    video.channelTitle.takeIf { it.isNotBlank() }
+                                )
+                            },
+                            onToggleShuffle = viewModel::toggleShuffle
+                        )
+                    }
                     items(uiState.videos, key = { it.videoId }) { video ->
                         CuratedVideoRow(
                             video = video,
@@ -133,6 +139,100 @@ fun CuratedShowScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedShowHero(
+    showTitle: String,
+    videos: List<PlaylistVideo>,
+    watchedVideoIds: Set<String>,
+    isShuffled: Boolean,
+    onPlay: (PlaylistVideo) -> Unit,
+    onToggleShuffle: () -> Unit
+) {
+    val firstUnwatched = videos.firstOrNull { it.videoId !in watchedVideoIds } ?: videos.firstOrNull()
+    val watchedCount = videos.count { it.videoId in watchedVideoIds }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(260.dp)
+    ) {
+        videos.firstOrNull()?.let { first ->
+            AsyncImage(
+                model = first.thumbnailUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            MaterialTheme.colorScheme.background
+                        )
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = showTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                color = androidx.compose.ui.graphics.Color.White
+            )
+            Text(
+                text = if (watchedCount > 0) {
+                    "${videos.size} vídeos • $watchedCount assistidos"
+                } else {
+                    "${videos.size} vídeos"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                firstUnwatched?.let { video ->
+                    Button(onClick = { onPlay(video) }) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Assistir")
+                    }
+                }
+                OutlinedButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Default.Shuffle,
+                        contentDescription = null,
+                        tint = if (isShuffled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Aleatório",
+                        color = if (isShuffled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
                 }
             }
         }

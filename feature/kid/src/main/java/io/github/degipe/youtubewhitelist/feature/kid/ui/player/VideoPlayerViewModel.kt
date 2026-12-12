@@ -42,7 +42,9 @@ data class VideoPlayerUiState(
     /** The last video in the queue has ended: the screen goes back instead of showing suggestions. */
     val queueFinished: Boolean = false,
     /** When false, playback stops at the end of a video instead of auto-advancing. */
-    val autoplayEnabled: Boolean = true
+    val autoplayEnabled: Boolean = true,
+    /** Video up next during the autoplay countdown; null when nothing is pending. */
+    val nextUp: WhitelistItem? = null
 )
 
 @HiltViewModel(assistedFactory = VideoPlayerViewModel.Factory::class)
@@ -78,6 +80,7 @@ class VideoPlayerViewModel @AssistedInject constructor(
 
     private var siblingsJob: Job? = null
     private var playbackJob: Job? = null
+    private var nextUpJob: Job? = null
     private var playbackStartedAt: Long? = null
     private var playbackSessionId = UUID.randomUUID().toString()
 
@@ -99,7 +102,41 @@ class VideoPlayerViewModel @AssistedInject constructor(
 
     fun setAutoplayEnabled(enabled: Boolean) {
         playbackPreferences.setAutoplayNext(enabled)
-        _uiState.value = _uiState.value.copy(autoplayEnabled = enabled)
+        if (!enabled) {
+            nextUpJob?.cancel()
+            nextUpJob = null
+        }
+        _uiState.value = _uiState.value.copy(
+            autoplayEnabled = enabled,
+            nextUp = if (enabled) _uiState.value.nextUp else null
+        )
+    }
+
+    /** Shows the next-up card for a few seconds, then advances (autoplay on). */
+    private fun scheduleNextUp() {
+        val state = _uiState.value
+        val next = state.siblingVideos.getOrNull(state.currentIndex + 1) ?: return
+        nextUpJob?.cancel()
+        _uiState.value = state.copy(nextUp = next)
+        nextUpJob = viewModelScope.launch {
+            delay(NEXT_UP_DELAY_MS)
+            confirmNextUp()
+        }
+    }
+
+    fun confirmNextUp() {
+        nextUpJob?.cancel()
+        nextUpJob = null
+        val state = _uiState.value
+        if (state.nextUp != null && state.hasNext) {
+            navigateToIndex(state.currentIndex + 1)
+        }
+    }
+
+    fun cancelNextUp() {
+        nextUpJob?.cancel()
+        nextUpJob = null
+        _uiState.value = _uiState.value.copy(nextUp = null, queueFinished = true)
     }
 
     private fun loadVideo() {
@@ -174,7 +211,7 @@ class VideoPlayerViewModel @AssistedInject constructor(
             )
 
             if (state.hasNext && state.autoplayEnabled) {
-                navigateToIndex(state.currentIndex + 1)
+                scheduleNextUp()
             } else {
                 _uiState.value = _uiState.value.copy(queueFinished = true)
             }
@@ -203,7 +240,7 @@ class VideoPlayerViewModel @AssistedInject constructor(
         onPlaybackStateChanged(false)
         val state = _uiState.value
         if (state.hasNext && state.autoplayEnabled) {
-            playNext()
+            scheduleNextUp()
         } else {
             _uiState.value = _uiState.value.copy(queueFinished = true)
         }
@@ -254,6 +291,8 @@ class VideoPlayerViewModel @AssistedInject constructor(
         val siblings = _uiState.value.siblingVideos
         if (index < 0 || index >= siblings.size) return
 
+        nextUpJob?.cancel()
+        nextUpJob = null
         onPlaybackStateChanged(false)
         playbackSessionId = UUID.randomUUID().toString()
         val nextItem = siblings[index]
@@ -263,8 +302,13 @@ class VideoPlayerViewModel @AssistedInject constructor(
             youtubeId = nextItem.youtubeId,
             currentIndex = index,
             hasNext = index < siblings.size - 1,
-            hasPrevious = index > 0
+            hasPrevious = index > 0,
+            nextUp = null
         )
+    }
+
+    private companion object {
+        const val NEXT_UP_DELAY_MS = 5_000L
     }
 
     private fun formatRemaining(seconds: Int): String {

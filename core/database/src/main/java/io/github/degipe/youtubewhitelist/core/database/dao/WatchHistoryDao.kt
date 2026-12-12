@@ -42,6 +42,18 @@ interface WatchHistoryDao {
     @Query("SELECT DISTINCT videoId FROM watch_history WHERE kidProfileId = :profileId AND watchedSeconds >= :minSeconds")
     fun getWatchedVideoIds(profileId: String, minSeconds: Int): Flow<List<String>>
 
+    @Query(
+        """
+        SELECT videoId AS videoId, videoTitle AS videoTitle, MAX(watchedAt) AS watchedAt
+        FROM watch_history
+        WHERE kidProfileId = :profileId
+        GROUP BY videoId
+        ORDER BY MAX(watchedAt) DESC
+        LIMIT :limit
+        """
+    )
+    fun getRecentlyWatched(profileId: String, limit: Int): Flow<List<RecentlyWatchedRow>>
+
     @Query("""
         SELECT (watchedAt / 86400000) * 86400000 AS dayTimestamp,
                SUM(watchedSeconds) AS totalSeconds
@@ -55,3 +67,10 @@ interface WatchHistoryDao {
     @Query("SELECT COALESCE(SUM(watchedSeconds), 0) FROM watch_history WHERE kidProfileId = :profileId AND watchedAt >= :sinceTimestamp")
     fun getTotalWatchedSecondsFlow(profileId: String, sinceTimestamp: Long): Flow<Int>
 }
+
+/** One row of [WatchHistoryDao.getRecentlyWatched]: latest watch session per video. */
+data class RecentlyWatchedRow(
+    val videoId: String,
+    val videoTitle: String,
+    val watchedAt: Long
+)

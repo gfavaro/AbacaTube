@@ -82,6 +82,22 @@ class WatchHistoryRepositoryImpl @Inject constructor(
         return watchHistoryDao.getWatchedVideoIds(profileId, minSeconds).map { it.toSet() }
     }
 
+    override fun getRecentlyWatched(profileId: String, limit: Int): Flow<List<WatchHistory>> {
+        return watchHistoryDao.getRecentlyWatched(profileId, limit).map { rows ->
+            rows.filter { ':' !in it.videoId } // YouTube ids have no prefix (skip xtream:episode:...)
+                .map { row ->
+                    WatchHistory(
+                        id = row.videoId,
+                        kidProfileId = profileId,
+                        videoId = row.videoId,
+                        videoTitle = row.videoTitle,
+                        watchedSeconds = 0,
+                        watchedAt = row.watchedAt
+                    )
+                }
+        }
+    }
+
     private fun startOfToday(): Long {
         return LocalDate.now()
             .atStartOfDay(ZoneId.systemDefault())

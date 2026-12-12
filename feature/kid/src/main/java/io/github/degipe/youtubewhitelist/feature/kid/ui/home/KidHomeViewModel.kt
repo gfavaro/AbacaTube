@@ -12,6 +12,7 @@ import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.KidProfileRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
@@ -115,6 +116,8 @@ data class KidHomeUiState(
     val playlists: List<WhitelistItem> = emptyList(),
     val curatedSections: List<CuratedPlaylistSection> = emptyList(),
     val series: List<WhitelistItem> = emptyList(),
+    val continueWatching: List<WhitelistItem> = emptyList(),
+    val watchedVideoIds: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val isEmpty: Boolean = false,
     val remainingTimeFormatted: String? = null,
@@ -131,6 +134,7 @@ class KidHomeViewModel @AssistedInject constructor(
     sleepTimerManager: SleepTimerManager,
     private val channelVideoCacheRepository: ChannelVideoCacheRepository,
     private val youTubeApiRepository: YouTubeApiRepository,
+    private val watchHistoryRepository: WatchHistoryRepository,
     @Assisted private val profileId: String
 ) : ViewModel() {
 
@@ -173,10 +177,31 @@ class KidHomeViewModel @AssistedInject constructor(
             Triple(playlists, series, sections)
         },
         combine(
-            timeLimitChecker.getTimeLimitStatus(profileId),
-            sleepTimerManager.state
-        ) { timeLimit, sleepState -> timeLimit to sleepState }
-    ) { profile, channels, videos, (playlists, series, sections), (timeLimitStatus, sleepState) ->
+            combine(
+                timeLimitChecker.getTimeLimitStatus(profileId),
+                sleepTimerManager.state
+            ) { timeLimit, sleepState -> timeLimit to sleepState },
+            combine(
+                watchHistoryRepository.getWatchedVideoIds(profileId),
+                watchHistoryRepository.getRecentlyWatched(profileId)
+            ) { ids, recent -> ids to recent }
+        ) { status, watched -> Triple(status.first, status.second, watched) }
+    ) { profile, channels, videos, (playlists, series, sections), (timeLimitStatus, sleepState, watchedPair) ->
+        val (watchedIds, recent) = watchedPair
+        val continueWatching = recent
+            .filter { it.videoId in watchedIds }
+            .map { entry ->
+                WhitelistItem(
+                    id = "continue:${entry.videoId}",
+                    kidProfileId = profileId,
+                    type = WhitelistItemType.VIDEO,
+                    youtubeId = entry.videoId,
+                    title = entry.videoTitle.ifBlank { entry.videoId },
+                    thumbnailUrl = "https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg",
+                    channelTitle = null,
+                    addedAt = entry.watchedAt
+                )
+            }
         KidHomeUiState(
             profileName = profile?.name ?: "",
             channels = channels,
@@ -185,8 +210,10 @@ class KidHomeViewModel @AssistedInject constructor(
             playlists = playlists.filterNot { it.youtubeId.startsWith("curated:") },
             curatedSections = sections,
             series = series,
+            continueWatching = continueWatching,
+            watchedVideoIds = watchedIds,
             isLoading = false,
-            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty() && sections.isEmpty(),
+            isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty() && sections.isEmpty() && continueWatching.isEmpty(),
             remainingTimeFormatted = timeLimitStatus.remainingSeconds?.let { formatRemaining(it) },
             isTimeLimitReached = timeLimitStatus.isLimitReached,
             isSleepTimerExpired = sleepState.status == SleepTimerStatus.EXPIRED

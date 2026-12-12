@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +37,18 @@ fun TvSyncScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
             modifier = Modifier.padding(48.dp)
         ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(
+                    io.github.degipe.youtubewhitelist.feature.kid.R.drawable.ic_avocado
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(88.dp)
+            )
+            Text(
+                text = "AbacaTube",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
             when (val s = state) {
                 is TvSyncUiState.Error -> {
                     Text("Ainda não há lista de vídeos", style = MaterialTheme.typography.headlineMedium)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
@@ -72,16 +74,16 @@ fun KidHomeScreen(
 
     Scaffold(
         floatingActionButton = {
-            if (!LocalKioskMode.current) {
-                FloatingActionButton(
-                    onClick = onParentAccess,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = "Modo dos pais"
-                    )
-                }
+            // Subtle in TV kiosk (still reachable with the remote); full-size on phones.
+            FloatingActionButton(
+                onClick = onParentAccess,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = if (LocalKioskMode.current) Modifier.alpha(0.55f) else Modifier
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "Modo dos pais"
+                )
             }
         }
     ) { padding ->
@@ -310,6 +312,18 @@ private fun KidHomeContent(
             }
         }
 
+        // Continue watching (most recently played, first row only)
+        if (uiState.continueWatching.isNotEmpty()) {
+            Text(
+                text = "Continuar assistindo",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            ItemGrid(uiState.continueWatching.take(4)) { video ->
+                onVideoClick(video.youtubeId, video.title, video.channelTitle)
+            }
+        }
+
         // Curated playlist shows (e.g. Retro Kids from the home server): one card
         // per show, like the channel tiles below. Tap a show to see its episodes.
         if (onCuratedShowClick != null) {
@@ -360,6 +374,7 @@ private fun KidHomeContent(
                                             title = group.title,
                                             thumbnailUrl = group.videos.firstOrNull()?.thumbnailUrl.orEmpty(),
                                             videoCount = group.videos.size,
+                                            watchedCount = group.videos.count { it.youtubeId in uiState.watchedVideoIds },
                                             onClick = {
                                                 onCuratedShowClick(
                                                     section.playlistId,
@@ -532,12 +547,13 @@ private fun ChannelCard(
     }
 }
 
-/** Show tile for a curated playlist group: same style as [ChannelCard], with episode count. */
+/** Show tile for a curated playlist group: same style as [ChannelCard], with watched progress. */
 @Composable
 private fun ShowCard(
     title: String,
     thumbnailUrl: String,
     videoCount: Int,
+    watchedCount: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -578,10 +594,32 @@ private fun ShowCard(
                 minLines = 2
             )
             Text(
-                text = "$videoCount vídeos",
+                text = if (watchedCount > 0) {
+                    "$watchedCount de $videoCount assistidos"
+                } else {
+                    "$videoCount vídeos"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (watchedCount > 0 && videoCount > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(watchedCount.toFloat() / videoCount)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
         }
     }
 }

@@ -6,8 +6,10 @@ import io.github.degipe.youtubewhitelist.core.data.model.KidProfile
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
+import io.github.degipe.youtubewhitelist.core.data.model.WatchHistory
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.KidProfileRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.WatchHistoryRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
@@ -39,6 +41,9 @@ class KidHomeViewModelTest {
     private lateinit var sleepTimerManager: SleepTimerManager
     private lateinit var channelVideoCacheRepository: ChannelVideoCacheRepository
     private lateinit var youTubeApiRepository: YouTubeApiRepository
+    private lateinit var watchHistoryRepository: WatchHistoryRepository
+    private var watchedIds: Set<String> = emptySet()
+    private var recentHistory: List<WatchHistory> = emptyList()
     private val sleepTimerStateFlow = MutableStateFlow(SleepTimerState())
     private val testDispatcher = StandardTestDispatcher()
 
@@ -86,6 +91,11 @@ class KidHomeViewModelTest {
         sleepTimerManager = mockk()
         channelVideoCacheRepository = mockk()
         youTubeApiRepository = mockk()
+        watchHistoryRepository = mockk()
+        watchedIds = emptySet()
+        recentHistory = emptyList()
+        every { watchHistoryRepository.getWatchedVideoIds(any()) } answers { flowOf(watchedIds) }
+        every { watchHistoryRepository.getRecentlyWatched(any(), any()) } answers { flowOf(recentHistory) }
         every { channelVideoCacheRepository.getVideos(any()) } returns flowOf(emptyList())
         coEvery { youTubeApiRepository.getVideoById(any()) } returns AppResult.Error("offline")
         every { sleepTimerManager.state } returns sleepTimerStateFlow
@@ -111,6 +121,7 @@ class KidHomeViewModelTest {
             sleepTimerManager = sleepTimerManager,
             channelVideoCacheRepository = channelVideoCacheRepository,
             youTubeApiRepository = youTubeApiRepository,
+            watchHistoryRepository = watchHistoryRepository,
             profileId = profileId
         )
     }
@@ -522,6 +533,30 @@ class KidHomeViewModelTest {
         assertThat(groups[0].videos.map { it.youtubeId }).containsExactly("m1", "m2", "m3").inOrder()
         assertThat(groups[1].title).isEqualTo(MIXED_GROUP_TITLE)
         assertThat(groups[1].videos.map { it.youtubeId }).containsExactly("x1")
+    }
+
+    @Test
+    fun `continue watching comes from recent watched history`() = runTest(testDispatcher) {
+        watchedIds = setOf("vidA")
+        recentHistory = listOf(
+            WatchHistory("h1", "profile-1", "vidA", "Episode A", 120, 9000L),
+            WatchHistory("h2", "profile-1", "vidB", "Tapped Only", 3, 8000L)
+        )
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(emptyList())
+        setupDefaultTimeLimitChecker()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.watchedVideoIds).containsExactly("vidA")
+        assertThat(state.continueWatching.map { it.youtubeId }).containsExactly("vidA")
+        assertThat(state.continueWatching[0].thumbnailUrl)
+            .isEqualTo("https://i.ytimg.com/vi/vidA/hqdefault.jpg")
+        assertThat(state.isEmpty).isFalse()
     }
 
     @Test

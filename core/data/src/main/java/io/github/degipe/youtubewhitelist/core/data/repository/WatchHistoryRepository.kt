@@ -14,4 +14,7 @@ interface WatchHistoryRepository {
 
     /** Distinct videos watched for at least [minSeconds] (default 10s — ignores accidental taps). */
     fun getWatchedVideoIds(profileId: String, minSeconds: Int = 10): Flow<Set<String>>
+
+    /** Most recently watched videos first (YouTube ids only) for "continue watching". */
+    fun getRecentlyWatched(profileId: String, limit: Int = 12): Flow<List<WatchHistory>>
 }
