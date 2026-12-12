@@ -16,6 +16,8 @@ import io.github.degipe.youtubewhitelist.feature.kid.ui.home.KidHomeScreen
 import io.github.degipe.youtubewhitelist.feature.kid.ui.home.KidHomeViewModel
 import io.github.degipe.youtubewhitelist.feature.kid.ui.player.VideoPlayerScreen
 import io.github.degipe.youtubewhitelist.feature.kid.ui.player.VideoPlayerViewModel
+import io.github.degipe.youtubewhitelist.feature.kid.ui.curated.CuratedShowScreen
+import io.github.degipe.youtubewhitelist.feature.kid.ui.curated.CuratedShowViewModel
 import io.github.degipe.youtubewhitelist.feature.kid.ui.playlist.PlaylistDetailScreen
 import io.github.degipe.youtubewhitelist.feature.kid.ui.playlist.PlaylistDetailViewModel
 import io.github.degipe.youtubewhitelist.feature.kid.ui.search.KidSearchScreen
@@ -205,6 +207,17 @@ fun AppNavigation(
                     navController.navigate(
                         Route.PlaylistDetail(route.profileId, youtubeId, title, thumbnailUrl)
                     )
+                },
+                onCuratedShowClick = { playlistId, playlistTitle, groupKey, groupTitle ->
+                    navController.navigate(
+                        Route.CuratedShow(
+                            profileId = route.profileId,
+                            playlistId = playlistId,
+                            playlistTitle = playlistTitle,
+                            groupKey = groupKey,
+                            groupTitle = groupTitle
+                        )
+                    )
                 }
             )
         }
@@ -310,6 +323,32 @@ fun AppNavigation(
                             videoTitle = videoTitle,
                             channelTitle = channelTitle,
                             channelId = route.playlistId.takeIf { it.startsWith("curated:${route.profileId}:") }
+                        )
+                    )
+                }
+            )
+        }
+
+        composable<Route.CuratedShow> { backStackEntry ->
+            val route = backStackEntry.toRoute<Route.CuratedShow>()
+            val viewModel: CuratedShowViewModel =
+                hiltViewModel<CuratedShowViewModel, CuratedShowViewModel.Factory> { factory ->
+                    factory.create(route.profileId, route.playlistId, route.playlistTitle, route.groupKey)
+                }
+            CuratedShowScreen(
+                viewModel = viewModel,
+                showTitle = route.groupTitle,
+                onNavigateBack = {
+                    navController.popBackStack()
+                },
+                onVideoClick = { videoId, videoTitle, channelTitle ->
+                    navController.navigate(
+                        Route.VideoPlayer(
+                            profileId = route.profileId,
+                            videoId = videoId,
+                            videoTitle = videoTitle,
+                            channelTitle = channelTitle,
+                            channelId = route.playlistId
                         )
                     )
                 }

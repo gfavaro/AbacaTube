@@ -63,7 +63,8 @@ fun KidHomeScreen(
     onChannelClick: (youtubeId: String, channelTitle: String, thumbnailUrl: String) -> Unit,
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
-    onSeriesClick: ((whitelistId: String, title: String, thumbnailUrl: String) -> Unit)? = null
+    onSeriesClick: ((whitelistId: String, title: String, thumbnailUrl: String) -> Unit)? = null,
+    onCuratedShowClick: ((playlistId: String, playlistTitle: String, groupKey: String, groupTitle: String) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -112,6 +113,7 @@ fun KidHomeScreen(
                         onVideoClick = onVideoClick,
                         onPlaylistClick = onPlaylistClick,
                         onSeriesClick = onSeriesClick,
+                        onCuratedShowClick = onCuratedShowClick,
                         modifier = Modifier.padding(padding)
                     )
                 }
@@ -259,6 +261,7 @@ private fun KidHomeContent(
     onVideoClick: (videoId: String, videoTitle: String, channelTitle: String?) -> Unit,
     onPlaylistClick: (youtubeId: String, title: String, thumbnailUrl: String) -> Unit,
     onSeriesClick: ((whitelistId: String, title: String, thumbnailUrl: String) -> Unit)?,
+    onCuratedShowClick: ((playlistId: String, playlistTitle: String, groupKey: String, groupTitle: String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -309,46 +312,46 @@ private fun KidHomeContent(
             }
         }
 
-        // Curated playlist videos (e.g. Retro Kids from the home server):
-        // directly on the home page, grouped by show — tap plays, no extra menu level.
-        uiState.curatedSections.forEach { section ->
-            if (section.videos.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Text(
-                        text = section.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                    )
-                    section.groups.forEach { group ->
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = group.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = group.videos.size.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                contentPadding = PaddingValues(end = 16.dp)
-                            ) {
-                                items(group.videos, key = { it.id }) { video ->
-                                    VideoCard(
-                                        video = video,
-                                        onClick = { onVideoClick(video.youtubeId, video.title, video.channelTitle) }
-                                    )
+        // Curated playlist shows (e.g. Retro Kids from the home server): one card
+        // per show, like the channel tiles below. Tap a show to see its episodes.
+        if (onCuratedShowClick != null) {
+            uiState.curatedSections.forEach { section ->
+                if (section.groups.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Text(
+                            text = section.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                        )
+                        val perRow = if (LocalKioskMode.current) 4 else 2
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            section.groups.chunked(perRow).forEach { rowItems ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    rowItems.forEach { group ->
+                                        ShowCard(
+                                            title = group.title,
+                                            thumbnailUrl = group.videos.firstOrNull()?.thumbnailUrl.orEmpty(),
+                                            videoCount = group.videos.size,
+                                            onClick = {
+                                                onCuratedShowClick(
+                                                    section.playlistId,
+                                                    section.title,
+                                                    group.key,
+                                                    group.title
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(perRow - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -497,6 +500,60 @@ private fun ChannelCard(
             minLines = 2,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         )
+    }
+}
+
+/** Show tile for a curated playlist group: same style as [ChannelCard], with episode count. */
+@Composable
+private fun ShowCard(
+    title: String,
+    thumbnailUrl: String,
+    videoCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1f,
+        label = "showTileScale"
+    )
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
+            )
+            .clickable(onClick = onClick)
+    ) {
+        AsyncImage(
+            model = thumbnailUrl,
+            contentDescription = title,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Crop
+        )
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                minLines = 2
+            )
+            Text(
+                text = "$videoCount vídeos",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

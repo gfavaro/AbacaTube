@@ -40,6 +40,13 @@ sealed interface Route {
         val playlistTitle: String,
         val playlistThumbnailUrl: String
     ) : Route
+    @Serializable data class CuratedShow(
+        val profileId: String,
+        val playlistId: String,
+        val playlistTitle: String,
+        val groupKey: String,
+        val groupTitle: String
+    ) : Route
     @Serializable data object About : Route
     @Serializable data object XtreamSettings : Route
     @Serializable data class XtreamCatalog(val profileId: String) : Route

@@ -41,8 +41,23 @@ data class CuratedPlaylistSection(
 
 /** Videos of one show inside a curated playlist (e.g. all the Meena episodes). */
 data class CuratedGroup(
+    val key: String,
     val title: String,
     val videos: List<WhitelistItem>
+)
+
+const val CURATED_MIXED_KEY = "mixed"
+
+/** Maps a cached playlist video to the synthetic whitelist item used on kid home. */
+internal fun PlaylistVideo.toWhitelistItem(playlistId: String, profileId: String) = WhitelistItem(
+    id = "$playlistId:$videoId",
+    kidProfileId = profileId,
+    type = WhitelistItemType.VIDEO,
+    youtubeId = videoId,
+    title = title,
+    thumbnailUrl = thumbnailUrl,
+    channelTitle = channelTitle.takeIf { it.isNotBlank() },
+    addedAt = 0L
 )
 
 /**
@@ -82,14 +97,12 @@ internal fun List<WhitelistItem>.groupBySeries(playlistTitle: String): List<Cura
         }
     }
     val groupedKeys = byKey.filterValues { it.size >= MIN_GROUPED_BY_SERIES }.keys
-    // A fallback key equal to the playlist title means unresolved videos sharing a
-    // channel — only group those when the channel really repeats.
     val groups = byKey.entries
         .filter { it.key in groupedKeys }
-        .map { (_, videos) -> CuratedGroup(seriesLabel(videos.first()), videos) }
+        .map { (key, videos) -> CuratedGroup(key, seriesLabel(videos.first()), videos) }
     val groupedIds = groupedKeys.flatMap { byKey.getValue(it).map { v -> v.id } }.toSet()
     val mixed = filter { it.id !in groupedIds }
-    return groups + if (mixed.isNotEmpty()) listOf(CuratedGroup(MIXED_GROUP_TITLE, mixed)) else emptyList()
+    return groups + if (mixed.isNotEmpty()) listOf(CuratedGroup(CURATED_MIXED_KEY, MIXED_GROUP_TITLE, mixed)) else emptyList()
 }
 
 const val MIN_GROUPED_BY_SERIES = 3
@@ -140,18 +153,7 @@ class KidHomeViewModel @AssistedInject constructor(
         } else {
             combine(curated.map { channelVideoCacheRepository.getVideos(it.youtubeId) }) { lists ->
                 curated.mapIndexed { index, playlist ->
-                    val videos = lists[index].map { video ->
-                        WhitelistItem(
-                            id = "${playlist.youtubeId}:${video.videoId}",
-                            kidProfileId = profileId,
-                            type = WhitelistItemType.VIDEO,
-                            youtubeId = video.videoId,
-                            title = video.title,
-                            thumbnailUrl = video.thumbnailUrl,
-                            channelTitle = video.channelTitle.takeIf { it.isNotBlank() },
-                            addedAt = 0L
-                        )
-                    }
+                    val videos = lists[index].map { it.toWhitelistItem(playlist.youtubeId, profileId) }
                     CuratedPlaylistSection(
                         playlistId = playlist.youtubeId,
                         title = playlist.title,
