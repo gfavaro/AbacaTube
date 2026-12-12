@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,10 @@ fun SignInScreen(
         when (uiState) {
             SignInUiState.Loading -> {
                 CircularProgressIndicator()
+                Spacer(modifier = Modifier.height(16.dp))
+                TextButton(onClick = { viewModel.cancelSignIn() }) {
+                    Text(text = stringResource(R.string.sign_in_cancel_button))
+                }
             }
             is SignInUiState.Error -> {
                 Text(
@@ -74,9 +79,13 @@ fun SignInScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 SignInButton(onClick = { viewModel.signIn(context) })
+                Spacer(modifier = Modifier.height(8.dp))
+                LocalSignInButton(onClick = { viewModel.signInLocally() })
             }
             else -> {
                 SignInButton(onClick = { viewModel.signIn(context) })
+                Spacer(modifier = Modifier.height(8.dp))
+                LocalSignInButton(onClick = { viewModel.signInLocally() })
             }
         }
     }
@@ -89,5 +98,15 @@ private fun SignInButton(onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(text = stringResource(R.string.sign_in_button))
+    }
+}
+
+@Composable
+private fun LocalSignInButton(onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(text = stringResource(R.string.sign_in_local_button))
     }
 }

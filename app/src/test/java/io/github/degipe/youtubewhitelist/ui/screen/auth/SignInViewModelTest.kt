@@ -61,6 +61,39 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun `signInLocally sets loading then success`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { authRepository.signInLocally() } coAnswers { gate.await() }
+
+        viewModel.uiState.test {
+            assertThat(awaitItem()).isEqualTo(SignInUiState.Idle)
+
+            viewModel.signInLocally()
+            assertThat(awaitItem()).isEqualTo(SignInUiState.Loading)
+
+            gate.complete(Unit)
+            assertThat(awaitItem()).isEqualTo(SignInUiState.Success)
+        }
+        coVerify { authRepository.signInLocally() }
+    }
+
+    @Test
+    fun `cancelSignIn resets to idle`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val context = mockk<Context>()
+        coEvery { authRepository.signIn(context) } coAnswers { gate.await() }
+
+        viewModel.signIn(context)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value).isEqualTo(SignInUiState.Loading)
+
+        viewModel.cancelSignIn()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value).isEqualTo(SignInUiState.Idle)
+    }
+
+    @Test
     fun `signIn sets error on failure`() = runTest(testDispatcher) {
         val context = mockk<Context>()
         coEvery { authRepository.signIn(context) } throws Exception("Network error")

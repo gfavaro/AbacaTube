@@ -3,6 +3,7 @@ package io.github.degipe.youtubewhitelist.core.auth.google
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import io.github.degipe.youtubewhitelist.core.auth.di.GoogleClientId
 import io.github.degipe.youtubewhitelist.core.auth.di.GoogleClientSecret
@@ -30,6 +31,11 @@ class GoogleSignInManagerImpl @Inject constructor(
     private var signedIn = false
 
     override suspend fun signIn(activityContext: Context): GoogleSignInResult {
+        // TVs and other devices without a browser/Custom Tabs provider would
+        // otherwise hang until the loopback timeout (5 min). Fail fast instead.
+        if (CustomTabsClient.getPackageName(activityContext, emptyList()) == null) {
+            return GoogleSignInResult.Error("No browser available for sign-in on this device")
+        }
         val server = OAuthLoopbackServer()
         try {
             val state = UUID.randomUUID().toString()

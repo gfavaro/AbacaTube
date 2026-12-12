@@ -81,6 +81,39 @@ class AuthRepositoryImplTest {
     }
 
     @Test
+    fun `signInLocally creates local account when none exists`() = runTest(testDispatcher) {
+        coEvery { parentAccountDao.getParentAccountOnce() } returns null
+        val accountSlot = slot<ParentAccountEntity>()
+        coEvery { parentAccountDao.insert(capture(accountSlot)) } returns Unit
+
+        repository.signInLocally()
+
+        assertThat(accountSlot.captured.googleAccountId).isEqualTo("local")
+        assertThat(accountSlot.captured.email).isEmpty()
+        assertThat(accountSlot.captured.pinHash).isEmpty()
+        assertThat(repository.authState.value).isInstanceOf(AuthState.Authenticated::class.java)
+    }
+
+    @Test
+    fun `signInLocally reuses existing account`() = runTest(testDispatcher) {
+        val existing = ParentAccountEntity(
+            id = "test-id",
+            googleAccountId = "google-id",
+            email = "test@example.com",
+            pinHash = "salt:hash",
+            createdAt = 1000L
+        )
+        coEvery { parentAccountDao.getParentAccountOnce() } returns existing
+
+        repository.signInLocally()
+
+        coVerify(exactly = 0) { parentAccountDao.insert(any()) }
+        val state = repository.authState.value
+        assertThat(state).isInstanceOf(AuthState.Authenticated::class.java)
+        assertThat((state as AuthState.Authenticated).account.email).isEqualTo("test@example.com")
+    }
+
+    @Test
     fun `signOut clears tokens and updates state`() = runTest(testDispatcher) {
         repository.signOut()
 
