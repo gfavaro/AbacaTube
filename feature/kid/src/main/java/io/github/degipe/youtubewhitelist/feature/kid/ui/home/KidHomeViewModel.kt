@@ -6,22 +6,101 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
+import io.github.degipe.youtubewhitelist.core.common.result.AppResult
+import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.KidProfileRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerStatus
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitChecker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** One curated (Pi-synced) playlist, surfaced directly on the home screen. */
+data class CuratedPlaylistSection(
+    val playlistId: String,
+    val title: String,
+    val videos: List<WhitelistItem>,
+    val groups: List<CuratedGroup> = emptyList()
+)
+
+/** Videos of one show inside a curated playlist (e.g. all the Meena episodes). */
+data class CuratedGroup(
+    val title: String,
+    val videos: List<WhitelistItem>
+)
+
+/**
+ * Groups curated videos by show, derived from the title prefix before the first
+ * " - " / " | " / ": " separator ("Meena - Contando galinhas..." -> "Meena").
+ * Shows with at least [MIN_GROUPED] videos get their own row (in first-appearance
+ * order); everything else keeps playlist order in a trailing mixed row.
+ */
+internal fun List<WhitelistItem>.groupBySeries(playlistTitle: String): List<CuratedGroup> {
+    fun seriesLabel(video: WhitelistItem): String {
+        if (video.title == video.youtubeId) {
+            return video.channelTitle?.takeIf { it.isNotBlank() } ?: playlistTitle
+        }
+        val stripped = video.title.trim().replace(Regex("^\\[[^\\]]+]\\s*"), "")
+        val delimiterIndex = listOf(" - ", " | ", " – ", ": ")
+            .map { stripped.indexOf(it) }
+            .filter { it > 1 }
+            .minOrNull()
+        return if (delimiterIndex != null) stripped.substring(0, delimiterIndex).trim() else stripped
+    }
+
+    fun normalizeKey(label: String): String =
+        java.text.Normalizer.normalize(label, java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\\p{Mn}+]"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+
+    val byKey = groupBy { video ->
+        val label = seriesLabel(video)
+        // Unresolved titles (title == videoId) and one-off titles stay unique so
+        // they fall into the mixed row instead of forming accidental groups.
+        if (video.title == video.youtubeId && video.channelTitle.isNullOrBlank()) {
+            "id:${video.youtubeId}"
+        } else {
+            normalizeKey(label)
+        }
+    }
+    val groupedKeys = byKey.filterValues { it.size >= MIN_GROUPED_BY_SERIES }.keys
+    // A fallback key equal to the playlist title means unresolved videos sharing a
+    // channel — only group those when the channel really repeats.
+    val groups = byKey.entries
+        .filter { it.key in groupedKeys }
+        .map { (_, videos) -> CuratedGroup(seriesLabel(videos.first()), videos) }
+    val groupedIds = groupedKeys.flatMap { byKey.getValue(it).map { v -> v.id } }.toSet()
+    val mixed = filter { it.id !in groupedIds }
+    return groups + if (mixed.isNotEmpty()) listOf(CuratedGroup(MIXED_GROUP_TITLE, mixed)) else emptyList()
+}
+
+const val MIN_GROUPED_BY_SERIES = 3
+const val MIXED_GROUP_TITLE = "Mais vídeos"
 
 data class KidHomeUiState(
     val profileName: String = "",
     val channels: List<WhitelistItem> = emptyList(),
     val recentVideos: List<WhitelistItem> = emptyList(),
     val playlists: List<WhitelistItem> = emptyList(),
+    val curatedSections: List<CuratedPlaylistSection> = emptyList(),
     val series: List<WhitelistItem> = emptyList(),
     val isLoading: Boolean = true,
     val isEmpty: Boolean = false,
@@ -30,12 +109,15 @@ data class KidHomeUiState(
     val isSleepTimerExpired: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = KidHomeViewModel.Factory::class)
 class KidHomeViewModel @AssistedInject constructor(
     whitelistRepository: WhitelistRepository,
     kidProfileRepository: KidProfileRepository,
     timeLimitChecker: TimeLimitChecker,
     sleepTimerManager: SleepTimerManager,
+    private val channelVideoCacheRepository: ChannelVideoCacheRepository,
+    private val youTubeApiRepository: YouTubeApiRepository,
     @Assisted private val profileId: String
 ) : ViewModel() {
 
@@ -44,24 +126,61 @@ class KidHomeViewModel @AssistedInject constructor(
         fun create(profileId: String): KidHomeViewModel
     }
 
+    private val playlistsAndSeries = combine(
+        whitelistRepository.getPlaylistsByProfile(profileId),
+        whitelistRepository.getXtreamSeriesByProfile(profileId)
+    ) { playlists, series -> playlists to series }
+
+    // Curated (Pi-synced) playlist videos live in the channel-video cache; surface
+    // them directly on the home screen instead of behind the playlist page.
+    private val curatedSections = playlistsAndSeries.flatMapLatest { (playlists, _) ->
+        val curated = playlists.filter { it.youtubeId.startsWith("curated:") }
+        if (curated.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            combine(curated.map { channelVideoCacheRepository.getVideos(it.youtubeId) }) { lists ->
+                curated.mapIndexed { index, playlist ->
+                    val videos = lists[index].map { video ->
+                        WhitelistItem(
+                            id = "${playlist.youtubeId}:${video.videoId}",
+                            kidProfileId = profileId,
+                            type = WhitelistItemType.VIDEO,
+                            youtubeId = video.videoId,
+                            title = video.title,
+                            thumbnailUrl = video.thumbnailUrl,
+                            channelTitle = video.channelTitle.takeIf { it.isNotBlank() },
+                            addedAt = 0L
+                        )
+                    }
+                    CuratedPlaylistSection(
+                        playlistId = playlist.youtubeId,
+                        title = playlist.title,
+                        videos = videos,
+                        groups = videos.groupBySeries(playlist.title)
+                    )
+                }
+            }
+        }
+    }
+
     val uiState: StateFlow<KidHomeUiState> = combine(
         kidProfileRepository.getProfileById(profileId),
         whitelistRepository.getChannelsByProfile(profileId),
         whitelistRepository.getVideosByProfile(profileId),
-        combine(
-            whitelistRepository.getPlaylistsByProfile(profileId),
-            whitelistRepository.getXtreamSeriesByProfile(profileId)
-        ) { playlists, series -> playlists to series },
+        combine(playlistsAndSeries, curatedSections) { (playlists, series), sections ->
+            Triple(playlists, series, sections)
+        },
         combine(
             timeLimitChecker.getTimeLimitStatus(profileId),
             sleepTimerManager.state
         ) { timeLimit, sleepState -> timeLimit to sleepState }
-    ) { profile, channels, videos, (playlists, series), (timeLimitStatus, sleepState) ->
+    ) { profile, channels, videos, (playlists, series, sections), (timeLimitStatus, sleepState) ->
         KidHomeUiState(
             profileName = profile?.name ?: "",
             channels = channels,
             recentVideos = videos,
             playlists = playlists,
+            curatedSections = sections,
             series = series,
             isLoading = false,
             isEmpty = channels.isEmpty() && videos.isEmpty() && playlists.isEmpty() && series.isEmpty(),
@@ -76,9 +195,61 @@ class KidHomeViewModel @AssistedInject constructor(
         initialValue = KidHomeUiState()
     )
 
+    init {
+        enrichCuratedTitles()
+    }
+
+    /**
+     * Curated videos arrive with title == videoId. Resolve real titles for the first
+     * screenful in the background and persist them (sync preserves them from now on),
+     * so the home row shows episode names instead of ids.
+     */
+    private fun enrichCuratedTitles() {
+        viewModelScope.launch {
+            val section = curatedSections.first().firstOrNull { it.videos.isNotEmpty() } ?: return@launch
+            val pending = section.videos
+                .mapIndexed { index, video -> index to video }
+                .filter { (_, video) -> video.title == video.youtubeId }
+                .take(MAX_CURATED_ENRICH)
+            if (pending.isEmpty()) return@launch
+            val semaphore = Semaphore(8)
+            pending.map { (position, video) ->
+                async {
+                    try {
+                        semaphore.withPermit {
+                            val result = youTubeApiRepository.getVideoById(video.youtubeId)
+                            if (result is AppResult.Success) {
+                                channelVideoCacheRepository.cacheVideos(
+                                    section.playlistId,
+                                    listOf(
+                                        PlaylistVideo(
+                                            videoId = video.youtubeId,
+                                            title = result.data.title,
+                                            thumbnailUrl = result.data.thumbnailUrl,
+                                            channelTitle = result.data.channelTitle,
+                                            position = position
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Best effort: titles stay as ids until resolved elsewhere.
+                    }
+                }
+            }.forEach { it.await() }
+        }
+    }
+
     private fun formatRemaining(seconds: Int): String {
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
         return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+    }
+
+    private companion object {
+        const val MAX_CURATED_ENRICH = 48
     }
 }

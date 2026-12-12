@@ -309,6 +309,54 @@ private fun KidHomeContent(
             }
         }
 
+        // Curated playlist videos (e.g. Retro Kids from the home server):
+        // directly on the home page, grouped by show — tap plays, no extra menu level.
+        uiState.curatedSections.forEach { section ->
+            if (section.videos.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Text(
+                        text = section.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                    )
+                    section.groups.forEach { group ->
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = group.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = group.videos.size.toString(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                contentPadding = PaddingValues(end = 16.dp)
+                            ) {
+                                items(group.videos, key = { it.id }) { video ->
+                                    VideoCard(
+                                        video = video,
+                                        onClick = { onVideoClick(video.youtubeId, video.title, video.channelTitle) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Channels section
         if (uiState.channels.isNotEmpty()) {
             Text(
@@ -346,7 +394,8 @@ private fun KidHomeContent(
         if (uiState.recentVideos.isNotEmpty()) {
             Text(
                 text = "Vídeos",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -365,7 +414,8 @@ private fun KidHomeContent(
         if (uiState.playlists.isNotEmpty()) {
             Text(
                 text = "Playlists",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -384,7 +434,8 @@ private fun KidHomeContent(
         if (onSeriesClick != null && uiState.series.isNotEmpty()) {
             Text(
                 text = "Series",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -454,36 +505,50 @@ private fun VideoCard(
     video: WhitelistItem,
     onClick: () -> Unit
 ) {
-    Card(
+    var focused by remember { mutableStateOf(false) }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (focused) 1.06f else 1f,
+        label = "videoCardScale"
+    )
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Column(
         modifier = Modifier
-            .width(200.dp)
+            .width(220.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .onFocusChanged { focused = it.isFocused }
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .then(
+                if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier
+            )
             .clickable(onClick = onClick)
     ) {
-        Column {
-            AsyncImage(
-                model = video.thumbnailUrl,
-                contentDescription = video.title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f),
-                contentScale = ContentScale.Crop
+        AsyncImage(
+            model = video.thumbnailUrl,
+            contentDescription = video.title,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentScale = ContentScale.Crop
+        )
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                minLines = 2
             )
-            Column(modifier = Modifier.padding(8.dp)) {
+            video.channelTitle?.let { channelTitle ->
                 Text(
-                    text = video.title,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 2,
+                    text = channelTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                video.channelTitle?.let { channelTitle ->
-                    Text(
-                        text = channelTitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
         }
     }

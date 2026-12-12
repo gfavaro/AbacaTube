@@ -70,6 +70,8 @@ class PlaylistDetailViewModel @AssistedInject constructor(
                         if (result is AppResult.Success) {
                             val resolved = video.copy(title = result.data.title,
                                 thumbnailUrl = result.data.thumbnailUrl, channelTitle = result.data.channelTitle)
+                            // Persist so the kid home screen shows real titles too.
+                            channelVideoCacheRepository.cacheVideos(playlistId, listOf(resolved))
                             _uiState.update { state -> state.copy(videos = state.videos.map {
                                 if (it.videoId == resolved.videoId) resolved else it
                             }) }

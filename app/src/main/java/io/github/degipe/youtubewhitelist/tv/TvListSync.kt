@@ -168,8 +168,19 @@ class TvListSync @Inject constructor(
             }
             for (playlist in curated) {
                 val key = "curated:${profile.id}:${playlist.id}"
+                // Preserve titles/channel resolved from the API on earlier visits;
+                // replaceVideos would otherwise reset every title to the video id.
+                val previous = cachedChannelVideoDao.getVideosByChannel(key).first().associateBy { it.videoId }
                 cachedChannelVideoDao.replaceVideos(key, playlist.videoIds.mapIndexed { index, id ->
-                    CachedChannelVideoEntity(key, id, id, "https://i.ytimg.com/vi/$id/hqdefault.jpg", "", index)
+                    val old = previous[id]
+                    CachedChannelVideoEntity(
+                        channelId = key,
+                        videoId = id,
+                        title = old?.title ?: id,
+                        thumbnailUrl = old?.thumbnailUrl ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                        channelTitle = old?.channelTitle ?: "",
+                        position = index
+                    )
                 })
                 val current = whitelistItemDao.findByYoutubeId(profile.id, key)
                 whitelistItemDao.insert(WhitelistItemEntity(

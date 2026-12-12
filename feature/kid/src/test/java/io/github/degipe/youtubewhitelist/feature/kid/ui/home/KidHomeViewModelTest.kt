@@ -3,14 +3,19 @@ package io.github.degipe.youtubewhitelist.feature.kid.ui.home
 import com.google.common.truth.Truth.assertThat
 import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
 import io.github.degipe.youtubewhitelist.core.data.model.KidProfile
+import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
+import io.github.degipe.youtubewhitelist.core.common.result.AppResult
+import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.KidProfileRepository
 import io.github.degipe.youtubewhitelist.core.data.repository.WhitelistRepository
+import io.github.degipe.youtubewhitelist.core.data.repository.YouTubeApiRepository
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerState
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerStatus
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitChecker
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitStatus
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +37,8 @@ class KidHomeViewModelTest {
     private lateinit var kidProfileRepository: KidProfileRepository
     private lateinit var timeLimitChecker: TimeLimitChecker
     private lateinit var sleepTimerManager: SleepTimerManager
+    private lateinit var channelVideoCacheRepository: ChannelVideoCacheRepository
+    private lateinit var youTubeApiRepository: YouTubeApiRepository
     private val sleepTimerStateFlow = MutableStateFlow(SleepTimerState())
     private val testDispatcher = StandardTestDispatcher()
 
@@ -77,6 +84,10 @@ class KidHomeViewModelTest {
         kidProfileRepository = mockk()
         timeLimitChecker = mockk()
         sleepTimerManager = mockk()
+        channelVideoCacheRepository = mockk()
+        youTubeApiRepository = mockk()
+        every { channelVideoCacheRepository.getVideos(any()) } returns flowOf(emptyList())
+        coEvery { youTubeApiRepository.getVideoById(any()) } returns AppResult.Error("offline")
         every { sleepTimerManager.state } returns sleepTimerStateFlow
     }
 
@@ -98,6 +109,8 @@ class KidHomeViewModelTest {
             kidProfileRepository = kidProfileRepository,
             timeLimitChecker = timeLimitChecker,
             sleepTimerManager = sleepTimerManager,
+            channelVideoCacheRepository = channelVideoCacheRepository,
+            youTubeApiRepository = youTubeApiRepository,
             profileId = profileId
         )
     }
@@ -438,6 +451,74 @@ class KidHomeViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `curated playlist videos are exposed as home sections`() = runTest(testDispatcher) {
+        val curatedPlaylist = WhitelistItem(
+            id = "wl-cur", kidProfileId = "profile-1", type = WhitelistItemType.PLAYLIST,
+            youtubeId = "curated:profile-1:retro-kids", title = "Retro Kids",
+            thumbnailUrl = "https://img/pl.jpg", channelTitle = null, addedAt = 5000L
+        )
+        every { channelVideoCacheRepository.getVideos("curated:profile-1:retro-kids") } returns flowOf(
+            listOf(
+                PlaylistVideo("vidA", "Episode A", "https://img/a.jpg", "Chan A", 0),
+                PlaylistVideo("vidB", "Episode B", "https://img/b.jpg", "", 1)
+            )
+        )
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(listOf(curatedPlaylist))
+        setupDefaultTimeLimitChecker()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val sections = viewModel.uiState.value.curatedSections
+        assertThat(sections).hasSize(1)
+        assertThat(sections[0].title).isEqualTo("Retro Kids")
+        assertThat(sections[0].videos.map { it.youtubeId }).containsExactly("vidA", "vidB").inOrder()
+        assertThat(sections[0].videos[0].title).isEqualTo("Episode A")
+        assertThat(sections[0].videos[1].channelTitle).isNull()
+        // Two one-off titles land in the trailing mixed group.
+        assertThat(sections[0].groups).hasSize(1)
+        assertThat(sections[0].groups[0].title).isEqualTo(MIXED_GROUP_TITLE)
+        assertThat(sections[0].groups[0].videos.map { it.youtubeId }).containsExactly("vidA", "vidB").inOrder()
+    }
+
+    @Test
+    fun `curated videos are grouped by show with at least three episodes`() = runTest(testDispatcher) {
+        val curatedPlaylist = WhitelistItem(
+            id = "wl-cur", kidProfileId = "profile-1", type = WhitelistItemType.PLAYLIST,
+            youtubeId = "curated:profile-1:retro-kids", title = "Retro Kids",
+            thumbnailUrl = "https://img/pl.jpg", channelTitle = null, addedAt = 5000L
+        )
+        fun ep(id: String, title: String, pos: Int) =
+            PlaylistVideo(id, title, "https://img/$id.jpg", "Desenhos Culturais", pos)
+        every { channelVideoCacheRepository.getVideos("curated:profile-1:retro-kids") } returns flowOf(
+            listOf(
+                ep("m1", "Meena - Contando galinhas (Dublado) [1ª Temp. | Ep. 1]", 0),
+                ep("m2", "MEENA - Quem tem medo do valentão! (1992)", 1),
+                ep("m3", "Meena - Dividindo a manga (Dublado) [1ª Temp. | Ep. 2]", 2),
+                ep("x1", "X-Tudo | TV Rá-Tim-Bum | 02", 3)
+            )
+        )
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(listOf(curatedPlaylist))
+        setupDefaultTimeLimitChecker()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val groups = viewModel.uiState.value.curatedSections[0].groups
+        assertThat(groups).hasSize(2)
+        assertThat(groups[0].title).isEqualTo("Meena")
+        assertThat(groups[0].videos.map { it.youtubeId }).containsExactly("m1", "m2", "m3").inOrder()
+        assertThat(groups[1].title).isEqualTo(MIXED_GROUP_TITLE)
+        assertThat(groups[1].videos.map { it.youtubeId }).containsExactly("x1")
     }
 
     @Test
