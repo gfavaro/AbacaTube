@@ -5,6 +5,7 @@ import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
 import io.github.degipe.youtubewhitelist.core.data.model.KidProfile
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.model.WhitelistItem
+import io.github.degipe.youtubewhitelist.core.data.model.YouTubeMetadata
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.WatchHistory
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
@@ -18,6 +19,7 @@ import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerStatus
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitChecker
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitStatus
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,7 @@ class KidHomeViewModelTest {
             channelVideoCacheRepository = channelVideoCacheRepository,
             youTubeApiRepository = youTubeApiRepository,
             watchHistoryRepository = watchHistoryRepository,
+            ioDispatcher = testDispatcher,
             profileId = profileId
         )
     }
@@ -579,5 +582,75 @@ class KidHomeViewModelTest {
 
         assertThat(viewModel.uiState.value.series.map { it.title }).containsExactly("Bluey")
         assertThat(viewModel.uiState.value.isEmpty).isFalse()
+    }
+
+    @Test
+    fun `resolved curated titles are cached in a single batch`() = runTest(testDispatcher) {
+        val curatedPlaylist = WhitelistItem(
+            id = "wl-cur", kidProfileId = "profile-1", type = WhitelistItemType.PLAYLIST,
+            youtubeId = "curated:profile-1:retro-kids", title = "Retro Kids",
+            thumbnailUrl = "https://img/pl.jpg", channelTitle = null, addedAt = 5000L
+        )
+        every { channelVideoCacheRepository.getVideos("curated:profile-1:retro-kids") } returns flowOf(
+            listOf(
+                PlaylistVideo("batchVidA", "batchVidA", "https://img/a.jpg", "", 0),
+                PlaylistVideo("batchVidB", "batchVidB", "https://img/b.jpg", "", 1)
+            )
+        )
+        coEvery { youTubeApiRepository.getVideoById("batchVidA") } returns AppResult.Success(
+            YouTubeMetadata.Video("batchVidA", "Episode A", "https://img/a2.jpg", "UCa", "Chan A", "", null)
+        )
+        coEvery { youTubeApiRepository.getVideoById("batchVidB") } returns AppResult.Success(
+            YouTubeMetadata.Video("batchVidB", "Episode B", "https://img/b2.jpg", "UCb", "Chan B", "", null)
+        )
+        coEvery { channelVideoCacheRepository.cacheVideos(any(), any()) } returns Unit
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(listOf(curatedPlaylist))
+        setupDefaultTimeLimitChecker()
+
+        val viewModel = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // One cache write for the whole batch, not one regrouping trigger per title.
+        coVerify(exactly = 1) {
+            channelVideoCacheRepository.cacheVideos(
+                eq("curated:profile-1:retro-kids"),
+                match { videos ->
+                    videos.map { it.videoId } == listOf("batchVidA", "batchVidB") &&
+                        videos.map { it.title } == listOf("Episode A", "Episode B")
+                }
+            )
+        }
+        assertThat(viewModel.uiState.value.curatedSections).hasSize(1)
+    }
+
+    @Test
+    fun `a title that fails to resolve is not retried on the next home view model`() = runTest(testDispatcher) {
+        val curatedPlaylist = WhitelistItem(
+            id = "wl-cur", kidProfileId = "profile-1", type = WhitelistItemType.PLAYLIST,
+            youtubeId = "curated:profile-1:retro-kids", title = "Retro Kids",
+            thumbnailUrl = "https://img/pl.jpg", channelTitle = null, addedAt = 5000L
+        )
+        every { channelVideoCacheRepository.getVideos("curated:profile-1:retro-kids") } returns flowOf(
+            listOf(PlaylistVideo("retryVid1", "retryVid1", "https://img/r.jpg", "", 0))
+        )
+        every { kidProfileRepository.getProfileById("profile-1") } returns flowOf(testProfile)
+        every { whitelistRepository.getChannelsByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getVideosByProfile("profile-1") } returns flowOf(emptyList())
+        every { whitelistRepository.getPlaylistsByProfile("profile-1") } returns flowOf(listOf(curatedPlaylist))
+        setupDefaultTimeLimitChecker()
+
+        // getVideoById fails for every id in this test class (see setUp).
+        createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) { youTubeApiRepository.getVideoById("retryVid1") }
+
+        createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // Still one lookup in total: the failure is remembered for a while.
+        coVerify(exactly = 1) { youTubeApiRepository.getVideoById("retryVid1") }
     }
 }

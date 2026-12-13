@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.degipe.youtubewhitelist.core.common.di.IoDispatcher
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
 import io.github.degipe.youtubewhitelist.core.data.repository.ChannelVideoCacheRepository
@@ -15,6 +16,7 @@ import io.github.degipe.youtubewhitelist.feature.kid.ui.home.groupBySeries
 import io.github.degipe.youtubewhitelist.feature.kid.ui.home.toWhitelistItem
 import io.github.degipe.youtubewhitelist.feature.kid.ui.player.KidPlaybackPreferences
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 data class CuratedShowUiState(
     val videos: List<PlaylistVideo> = emptyList(),
@@ -43,6 +46,7 @@ class CuratedShowViewModel @AssistedInject constructor(
     private val youTubeApiRepository: YouTubeApiRepository,
     private val playbackPreferences: KidPlaybackPreferences,
     private val watchHistoryRepository: WatchHistoryRepository,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @Assisted("profileId") private val profileId: String,
     @Assisted("playlistId") private val playlistId: String,
     @Assisted("playlistTitle") private val playlistTitle: String,
@@ -87,7 +91,9 @@ class CuratedShowViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val cached = channelVideoCacheRepository.getVideos(playlistId).first()
             val items = cached.map { it.toWhitelistItem(playlistId, profileId) }
-            val group = items.groupBySeries(playlistTitle).firstOrNull { it.key == groupKey }
+            // Grouping scans the whole playlist; keep it off the main thread.
+            val group = withContext(ioDispatcher) { items.groupBySeries(playlistTitle) }
+                .firstOrNull { it.key == groupKey }
             val videos = if (group == null) {
                 cached
             } else {
@@ -106,6 +112,7 @@ class CuratedShowViewModel @AssistedInject constructor(
             // Resolve missing titles in the background and persist them, like the
             // playlist page does (sync preserves them from then on).
             val semaphore = Semaphore(8)
+            val resolvedVideos = mutableListOf<PlaylistVideo>()
             videos.filter { it.title == it.videoId }.map { video ->
                 async {
                     try {
@@ -117,7 +124,7 @@ class CuratedShowViewModel @AssistedInject constructor(
                                     thumbnailUrl = result.data.thumbnailUrl,
                                     channelTitle = result.data.channelTitle
                                 )
-                                channelVideoCacheRepository.cacheVideos(playlistId, listOf(resolved))
+                                synchronized(resolvedVideos) { resolvedVideos += resolved }
                                 _uiState.update { state ->
                                     state.copy(videos = state.videos.map {
                                         if (it.videoId == resolved.videoId) resolved else it
@@ -132,6 +139,16 @@ class CuratedShowViewModel @AssistedInject constructor(
                     }
                 }
             }.forEach { it.await() }
+            if (resolvedVideos.isNotEmpty()) {
+                try {
+                    // Persist all resolved titles in one write instead of one per video.
+                    channelVideoCacheRepository.cacheVideos(playlistId, resolvedVideos.toList())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best effort: the on-screen titles are already updated.
+                }
+            }
         }
     }
 }

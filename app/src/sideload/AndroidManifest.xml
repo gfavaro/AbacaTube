@@ -2,7 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Xtream servers are almost always plain HTTP. Only the sideload flavor allows this. -->
+    <!-- Xtream servers are almost always plain HTTP. Only the sideload flavor allows this.
+         The manifest flag alone is not enough: src/main/res/xml/network_security_config.xml
+         would override it, so the allowance actually lives in this source set's
+         res/xml/network_security_config.xml. -->
     <application
         android:usesCleartextTraffic="true"
         tools:replace="android:usesCleartextTraffic" />

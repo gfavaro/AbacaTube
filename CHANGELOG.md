@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **TV kiosk sync**: the app pulls the allowlist (profiles, YouTube channels, curated
+  playlists such as Retro Kids) from the home server at launch in TV mode, with a Leanback
+  launcher entry for Android TV
+- **Curated shows on kid home**: Pi-synced playlists appear as one card per show; the show
+  page has a hero header, episode list, shuffle toggle and watched marks
+- **Playback options**: autoplay-next toggle, explicit play queue, shuffle episodes,
+  random-show card, up-next card with countdown, continue-watching row
+- **Xtream series source (sideload flavor only)**: parent can connect an Xtream Codes server
+  and whitelist series for the kids; kid home gets a Series section with an ExoPlayer player.
+  Store builds exclude the Xtream and Media3 code entirely
+- **Local-only sign-in** so TVs without a browser can onboard
+
+### Fixed
+- **Next-video playback**: switching videos (autoplay, next/previous, up-next list) now
+  creates a fresh player view per video instead of reusing a destroyed one
+- **Xtream cleartext regression**: series failed to load once the TV allowlist added a
+  network security config; the sideload flavor now overrides that config
+- **Home screen jank**: curated-playlist grouping runs off the main thread with precompiled
+  patterns, resolved titles are cached in one batch, and failed title lookups are remembered
+  instead of retried on every home visit
+
 ## [1.1.0] - 2026-02-11
 
 ### Added

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sideload flavor only: Xtream servers are almost always plain HTTP, and the server the
+  parent enters at runtime cannot be known ahead of time, so cleartext is allowed for
+  every host here. This file replaces src/main/res/xml/network_security_config.xml in
+  sideload builds. Without it, that config (HTTPS-only except for the TV allowlist
+  host) silently overrode the manifest flag and Xtream series failed to load.
+  Store builds never see this file.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

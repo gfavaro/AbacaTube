@@ -6,6 +6,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.degipe.youtubewhitelist.core.common.di.IoDispatcher
 import io.github.degipe.youtubewhitelist.core.common.model.WhitelistItemType
 import io.github.degipe.youtubewhitelist.core.common.result.AppResult
 import io.github.degipe.youtubewhitelist.core.data.model.PlaylistVideo
@@ -19,13 +20,16 @@ import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerManager
 import io.github.degipe.youtubewhitelist.core.data.sleep.SleepTimerStatus
 import io.github.degipe.youtubewhitelist.core.data.timelimit.TimeLimitChecker
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,6 +65,12 @@ internal fun PlaylistVideo.toWhitelistItem(playlistId: String, profileId: String
     addedAt = 0L
 )
 
+/** Patterns compiled once: grouping runs over the whole curated playlist on every emission. */
+private val BRACKET_PREFIX_REGEX = Regex("^\\[[^\\]]+]\\s*")
+private val COMBINING_MARKS_REGEX = Regex("[\\p{Mn}+]")
+private val NON_ALPHANUMERIC_REGEX = Regex("[^a-z0-9]+")
+private val SERIES_TITLE_DELIMITERS = listOf(" - ", " | ", " – ", ": ")
+
 /**
  * Groups curated videos by show, derived from the title prefix before the first
  * " - " / " | " / ": " separator ("Meena - Contando galinhas..." -> "Meena").
@@ -72,8 +82,8 @@ internal fun List<WhitelistItem>.groupBySeries(playlistTitle: String): List<Cura
         if (video.title == video.youtubeId) {
             return video.channelTitle?.takeIf { it.isNotBlank() } ?: playlistTitle
         }
-        val stripped = video.title.trim().replace(Regex("^\\[[^\\]]+]\\s*"), "")
-        val delimiterIndex = listOf(" - ", " | ", " – ", ": ")
+        val stripped = video.title.trim().replace(BRACKET_PREFIX_REGEX, "")
+        val delimiterIndex = SERIES_TITLE_DELIMITERS
             .map { stripped.indexOf(it) }
             .filter { it > 1 }
             .minOrNull()
@@ -82,9 +92,9 @@ internal fun List<WhitelistItem>.groupBySeries(playlistTitle: String): List<Cura
 
     fun normalizeKey(label: String): String =
         java.text.Normalizer.normalize(label, java.text.Normalizer.Form.NFD)
-            .replace(Regex("[\\p{Mn}+]"), "")
+            .replace(COMBINING_MARKS_REGEX, "")
             .lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ")
+            .replace(NON_ALPHANUMERIC_REGEX, " ")
             .trim()
 
     val byKey = groupBy { video ->
@@ -135,6 +145,7 @@ class KidHomeViewModel @AssistedInject constructor(
     private val channelVideoCacheRepository: ChannelVideoCacheRepository,
     private val youTubeApiRepository: YouTubeApiRepository,
     private val watchHistoryRepository: WatchHistoryRepository,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @Assisted private val profileId: String
 ) : ViewModel() {
 
@@ -167,7 +178,8 @@ class KidHomeViewModel @AssistedInject constructor(
                 }
             }
         }
-    }
+    // Grouping hundreds of curated videos by show runs off the main thread.
+    }.flowOn(ioDispatcher)
 
     val uiState: StateFlow<KidHomeUiState> = combine(
         kidProfileRepository.getProfileById(profileId),
@@ -239,37 +251,49 @@ class KidHomeViewModel @AssistedInject constructor(
             val section = curatedSections.first().firstOrNull { it.videos.isNotEmpty() } ?: return@launch
             val pending = section.videos
                 .mapIndexed { index, video -> index to video }
-                .filter { (_, video) -> video.title == video.youtubeId }
+                .filter { (_, video) -> video.title == video.youtubeId && !recentlyFailedTitle(video.youtubeId) }
                 .take(MAX_CURATED_ENRICH)
             if (pending.isEmpty()) return@launch
             val semaphore = Semaphore(8)
-            pending.map { (position, video) ->
+            val resolved = pending.map { (position, video) ->
                 async {
                     try {
                         semaphore.withPermit {
-                            val result = youTubeApiRepository.getVideoById(video.youtubeId)
-                            if (result is AppResult.Success) {
-                                channelVideoCacheRepository.cacheVideos(
-                                    section.playlistId,
-                                    listOf(
-                                        PlaylistVideo(
-                                            videoId = video.youtubeId,
-                                            title = result.data.title,
-                                            thumbnailUrl = result.data.thumbnailUrl,
-                                            channelTitle = result.data.channelTitle,
-                                            position = position
-                                        )
+                            when (val result = youTubeApiRepository.getVideoById(video.youtubeId)) {
+                                is AppResult.Success -> {
+                                    clearFailedTitle(video.youtubeId)
+                                    PlaylistVideo(
+                                        videoId = video.youtubeId,
+                                        title = result.data.title,
+                                        thumbnailUrl = result.data.thumbnailUrl,
+                                        channelTitle = result.data.channelTitle,
+                                        position = position
                                     )
-                                )
+                                }
+                                is AppResult.Error -> {
+                                    recordFailedTitle(video.youtubeId)
+                                    null
+                                }
                             }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        // Best effort: titles stay as ids until resolved elsewhere.
+                        recordFailedTitle(video.youtubeId)
+                        null
                     }
                 }
-            }.forEach { it.await() }
+            }.awaitAll().filterNotNull()
+            if (resolved.isEmpty()) return@launch
+            try {
+                // One write for the whole batch, instead of one Room emission (and regrouping
+                // of the whole playlist) per resolved title.
+                channelVideoCacheRepository.cacheVideos(section.playlistId, resolved)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best effort: titles stay as ids until resolved elsewhere.
+            }
         }
     }
 
@@ -281,5 +305,32 @@ class KidHomeViewModel @AssistedInject constructor(
 
     private companion object {
         const val MAX_CURATED_ENRICH = 48
+
+        /** How long a failed title lookup is remembered before it may be tried again. */
+        const val FAILED_TITLE_RETRY_AFTER_MS = 24 * 60 * 60 * 1000L
+
+        /** Last failed lookup per video id, shared across ViewModel instances in this process. */
+        val failedTitleAttempts = mutableMapOf<String, Long>()
+
+        fun recentlyFailedTitle(videoId: String): Boolean {
+            val cutoff = System.currentTimeMillis() - FAILED_TITLE_RETRY_AFTER_MS
+            synchronized(failedTitleAttempts) {
+                failedTitleAttempts.filterValues { it < cutoff }.keys
+                    .forEach { failedTitleAttempts.remove(it) }
+                return failedTitleAttempts.containsKey(videoId)
+            }
+        }
+
+        fun recordFailedTitle(videoId: String) {
+            synchronized(failedTitleAttempts) {
+                failedTitleAttempts[videoId] = System.currentTimeMillis()
+            }
+        }
+
+        fun clearFailedTitle(videoId: String) {
+            synchronized(failedTitleAttempts) {
+                failedTitleAttempts.remove(videoId)
+            }
+        }
     }
 }

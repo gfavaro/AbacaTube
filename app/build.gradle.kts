@@ -27,7 +27,11 @@ android {
                 storeFile = rootProject.file(keystorePath)
                 storePassword = localProperties.getProperty("RELEASE_KEYSTORE_PASSWORD", "")
                 keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS", "")
-                keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD", "")
+                // Falls back to the store password: keytool setups where both are the same.
+                keyPassword = localProperties.getProperty(
+                    "RELEASE_KEY_PASSWORD",
+                    localProperties.getProperty("RELEASE_KEYSTORE_PASSWORD", "")
+                )
             }
         }
     }

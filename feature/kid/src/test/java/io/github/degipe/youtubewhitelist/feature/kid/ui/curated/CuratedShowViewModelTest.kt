@@ -65,6 +65,7 @@ class CuratedShowViewModelTest {
         youTubeApiRepository = youTubeApiRepository,
         playbackPreferences = playbackPreferences,
         watchHistoryRepository = watchHistoryRepository,
+        ioDispatcher = testDispatcher,
         profileId = "profile-1",
         playlistId = playlistId,
         playlistTitle = "Retro Kids",

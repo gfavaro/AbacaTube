@@ -7,7 +7,9 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.content.Context
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -58,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -469,7 +472,7 @@ fun VideoPlayerScreen(
 }
 
 @Keep
-private class VideoEndedBridge(
+internal class VideoEndedBridge(
     private val onVideoEnded: () -> Unit,
     private val onEmbedError: () -> Unit,
     private val onPlayingChanged: (Boolean) -> Unit
@@ -492,6 +495,18 @@ private class VideoEndedBridge(
 
     @JavascriptInterface
     fun onReady() { }
+}
+
+/** Pauses the embedded player; does nothing until the player script has loaded. */
+private const val PAUSE_PLAYER_SCRIPT = "if(player && player.pauseVideo) player.pauseVideo();"
+
+/** Unloads the page and destroys the view. A WebView must be out of the view tree by then. */
+private fun releasePlayerWebView(webView: WebView) {
+    (webView.parent as? ViewGroup)?.removeView(webView)
+    webView.loadUrl("about:blank")
+    webView.stopLoading()
+    webView.clearHistory()
+    webView.destroy()
 }
 
 private fun buildYouTubePlayerHtml(videoId: String, origin: String, showControls: Boolean): String {
@@ -563,7 +578,7 @@ private fun buildYouTubePlayerHtml(videoId: String, origin: String, showControls
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun YouTubePlayer(
+internal fun YouTubePlayer(
     youtubeId: String,
     shouldPause: Boolean = false,
     onVideoEnded: () -> Unit,
@@ -571,114 +586,100 @@ private fun YouTubePlayer(
     onPlayingChanged: (Boolean) -> Unit,
     onEnterFullscreen: (View, WebChromeClient.CustomViewCallback) -> Unit,
     onExitFullscreen: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    webViewFactory: (Context) -> WebView = ::WebView
 ) {
-    val webViewRef = remember { mutableStateOf<WebView?>(null) }
     // Once the video ends, cover the player with our own screen so YouTube's end-screen
     // recommendations are never visible, however briefly, before the next video loads.
     var ended by remember(youtubeId) { mutableStateOf(false) }
 
-    // Pause video when overlay blocks playback (sleep timer / time limit)
-    LaunchedEffect(shouldPause) {
-        if (shouldPause) {
-            webViewRef.value?.post {
-                webViewRef.value?.evaluateJavascript(
-                    "if(player && player.pauseVideo) player.pauseVideo();",
-                    null
-                )
-            }
-        }
-    }
-
-    DisposableEffect(youtubeId) {
-        onDispose {
-            webViewRef.value?.let { wv ->
-                wv.loadUrl("about:blank")
-                wv.stopLoading()
-                wv.clearHistory()
-                wv.destroy()
-            }
-            webViewRef.value = null
-        }
-    }
-
     Box(modifier = modifier) {
-    AndroidView(
-        factory = { ctx ->
-            WebView(ctx).apply {
-                webViewRef.value = this
+        // One WebView per video. Autoplay, previous/next and the up-next list all switch videos
+        // by changing the id, and every new id gets a view of its own while the old one is
+        // released. A view cannot be reused for another video: the JavaScript bridge built in
+        // the factory is bound to this video's callbacks.
+        key(youtubeId) {
+            AndroidView(
+                factory = { ctx ->
+                    webViewFactory(ctx).apply {
+                        val origin = "https://${ctx.packageName}"
 
-                val origin = "https://${ctx.packageName}"
+                        settings.javaScriptEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.domStorageEnabled = true
+                        settings.cacheMode = WebSettings.LOAD_DEFAULT
 
-                settings.javaScriptEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.domStorageEnabled = true
-                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                        val cookieManager = CookieManager.getInstance()
+                        cookieManager.setAcceptCookie(true)
+                        cookieManager.setAcceptThirdPartyCookies(this, true)
 
-                val cookieManager = CookieManager.getInstance()
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setAcceptThirdPartyCookies(this, true)
+                        addJavascriptInterface(
+                            VideoEndedBridge(
+                                onVideoEnded = {
+                                    ended = true
+                                    onVideoEnded()
+                                },
+                                onEmbedError = onEmbedError,
+                                onPlayingChanged = onPlayingChanged
+                            ),
+                            "AndroidBridge"
+                        )
 
-                addJavascriptInterface(
-                    VideoEndedBridge(
-                        onVideoEnded = {
-                            ended = true
-                            onVideoEnded()
-                        },
-                        onEmbedError = onEmbedError,
-                        onPlayingChanged = onPlayingChanged
-                    ),
-                    "AndroidBridge"
-                )
+                        webChromeClient = object : WebChromeClient() {
+                            override fun getDefaultVideoPoster(): Bitmap? {
+                                return super.getDefaultVideoPoster()
+                                    ?: Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565)
+                            }
 
-                webChromeClient = object : WebChromeClient() {
-                    override fun getDefaultVideoPoster(): Bitmap? {
-                        return super.getDefaultVideoPoster()
-                            ?: Bitmap.createBitmap(1, 1, Bitmap.Config.RGB_565)
-                    }
+                            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                if (view != null && callback != null) {
+                                    onEnterFullscreen(view, callback)
+                                }
+                            }
 
-                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-                        if (view != null && callback != null) {
-                            onEnterFullscreen(view, callback)
+                            override fun onHideCustomView() {
+                                onExitFullscreen()
+                            }
                         }
-                    }
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                // Block all navigation to prevent kids from escaping the app
+                                // (e.g., "Watch on YouTube" links on embed-disabled videos)
+                                return true
+                            }
+                        }
 
-                    override fun onHideCustomView() {
-                        onExitFullscreen()
-                    }
+                        val html = buildYouTubePlayerHtml(youtubeId, origin, showControls = true)
+                        loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
                 }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView?,
-                        request: WebResourceRequest?
-                    ): Boolean {
-                        // Block all navigation to prevent kids from escaping the app
-                        // (e.g., "Watch on YouTube" links on embed-disabled videos)
-                        return true
-                    }
-                }
-
-                val html = buildYouTubePlayerHtml(youtubeId, origin, showControls = true)
-                loadDataWithBaseURL(origin, html, "text/html", "utf-8", null)
-            }
-        },
-        update = { /* Re-creation handled by DisposableEffect keyed on youtubeId */ },
-        modifier = Modifier.fillMaxSize()
-    )
-    if (ended) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Vídeo concluído!",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.secondary
+            },
+            // Runs right after the view is created and again on every recomposition, so the
+            // pause request also reaches a player that was created while playback was blocked.
+            update = { webView ->
+                if (shouldPause) webView.evaluateJavascript(PAUSE_PLAYER_SCRIPT, null)
+            },
+            onRelease = ::releasePlayerWebView,
+            modifier = Modifier.fillMaxSize()
             )
         }
-    }
+
+        if (ended) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Vídeo concluído!",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
     }
 }
 
