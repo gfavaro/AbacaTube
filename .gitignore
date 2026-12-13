@@ -88,3 +88,7 @@ PRD_temp.txt
 
 # Internal strategy documents (not for publication)
 YOUTUBE_API_STRATEGY.md
+
+# Internal session notes and Kotlin daemon session files (not for publication)
+NEXT_SESSION_PROMPT.md
+.kotlin/
