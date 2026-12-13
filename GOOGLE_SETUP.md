@@ -1,6 +1,6 @@
 # Google Cloud Setup Guide
 
-This guide explains how to configure the Google Cloud project for YouTubeWhitelist.
+This guide explains how to configure the Google Cloud project for AbacaTube (a fork of YouTubeWhitelist).
 
 ## Prerequisites
 

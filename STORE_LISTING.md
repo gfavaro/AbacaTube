@@ -1,5 +1,10 @@
 # Store Listing Texts
 
+> **Upstream document.** These are the store listing texts of the
+> original YouTubeWhitelist by Péter Dégi, kept here for reference.
+> AbacaTube itself is not published on Google Play or F-Droid.
+
+
 ## Google Play Store
 
 ### Title

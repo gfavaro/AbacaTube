@@ -20,7 +20,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "YouTubeWhitelist"
+rootProject.name = "AbacaTube"
 
 include(":app")
 

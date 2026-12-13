@@ -1,5 +1,11 @@
 # YouTubeWhitelist - Session Archive Index
 
+> **Upstream session archive.** This index and the CLAUDE*.md logs
+> document the original YouTubeWhitelist development by Péter Dégi.
+> AbacaTube changes after the fork are recorded in CHANGELOG.md
+> and the git history of this repository.
+
+
 This file tracks where session logs are stored across CLAUDE.md and archive files.
 
 ## Current Session Logs Location

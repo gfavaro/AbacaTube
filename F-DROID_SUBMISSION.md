@@ -1,5 +1,10 @@
 # F-Droid RFP (Request for Packaging) — Step by Step Guide
 
+> **Upstream document.** This describes the F-Droid submission of the
+> original YouTubeWhitelist by Péter Dégi, kept here for reference.
+> AbacaTube itself is not published on F-Droid or Google Play.
+
+
 ## 1. GitLab Account
 
 Az F-Droid GitLab-on működik: https://gitlab.com/fdroid/rfp

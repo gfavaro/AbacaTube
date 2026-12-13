@@ -1,6 +1,6 @@
-# YouTubeWhitelist - Developer Onboarding Guide
+# AbacaTube - Developer Onboarding Guide
 
-Welcome to the YouTubeWhitelist project! This guide will help you get up and running quickly as a contributor. It covers everything from environment setup to architecture patterns, testing conventions, and common pitfalls.
+Welcome to the AbacaTube project (a fork of YouTubeWhitelist by Péter Dégi)! This guide will help you get up and running quickly as a contributor. It covers everything from environment setup to architecture patterns, testing conventions, and common pitfalls.
 
 ---
 

@@ -27,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +39,11 @@ fun AboutScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val versionName = remember(context) {
+        runCatching {
+            "v" + context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrDefault("")
+    }
 
     Scaffold(
         topBar = {
@@ -64,12 +70,12 @@ fun AboutScreen(
         ) {
             // App name and version
             Text(
-                text = "YouTubeWhitelist",
+                text = "AbacaTube",
                 style = MaterialTheme.typography.headlineMedium
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "v1.0.0",
+                text = versionName,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -78,7 +84,7 @@ fun AboutScreen(
 
             // Description
             Text(
-                text = "Free, open-source YouTube client for kids. Parents whitelist safe channels, videos, and playlists — kids only see what's approved.",
+                text = "Free, open-source YouTube client for kids and TV. Parents whitelist safe channels, videos, and playlists — kids only see what's approved.\n\nAbacaTube is a fork of YouTubeWhitelist by Péter Dégi, extended with TV kiosk sync, curated shows, and an optional sideload-only series source.",
                 style = MaterialTheme.typography.bodyLarge
             )
 
@@ -100,27 +106,19 @@ fun AboutScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Privacy Policy
+            // Privacy
             Text(
-                text = "Privacy Policy",
+                text = "Privacy",
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "degipe.github.io/YouTubeWhitelist/privacy-policy",
+                text = "Profiles, whitelists, and watch history stay on this device. The app only talks to YouTube and to servers a parent configures (the TV allowlist server, and in sideload builds an Xtream server). No ads, no tracking.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        context.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("https://degipe.github.io/YouTubeWhitelist/privacy-policy/")
-                            )
-                        )
-                    }
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -133,7 +131,32 @@ fun AboutScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "github.com/degipe/YouTubeWhitelist",
+                text = "github.com/gfavaro/AbacaTube",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        context.startActivity(
+                            Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/gfavaro/AbacaTube")
+                            )
+                        )
+                    }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Upstream credit
+            Text(
+                text = "Upstream Project",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Based on YouTubeWhitelist by Péter Dégi — github.com/degipe/YouTubeWhitelist",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -160,7 +183,7 @@ fun AboutScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "If you find this app useful, consider supporting its development with a small donation.",
+                text = "AbacaTube builds on Péter Dégi's YouTubeWhitelist. If you find this app useful, consider supporting the upstream author with a small donation.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth()
@@ -198,7 +221,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Support me on Ko-fi",
+                        text = "Support the upstream author on Ko-fi",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )

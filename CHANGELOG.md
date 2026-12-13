@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Rebranded to AbacaTube**: app name, sign-in and About screens, and this
+  repository. AbacaTube is a fork of YouTubeWhitelist by Péter Dégi (GPLv3);
+  the application id and package name are kept unchanged so existing
+  installs upgrade in place without losing profiles, PIN, or credentials
+- About screen now shows the real installed version, links to the AbacaTube
+  repository, and credits the upstream project and author
+
 ### Added
 - **TV kiosk sync**: the app pulls the allowlist (profiles, YouTube channels, curated
   playlists such as Retro Kids) from the home server at launch in TV mode, with a Leanback
