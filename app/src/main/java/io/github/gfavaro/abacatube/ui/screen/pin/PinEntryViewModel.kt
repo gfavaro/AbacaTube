@@ -50,6 +50,13 @@ class PinEntryViewModel @Inject constructor(
         if (pin.length < MIN_PIN_LENGTH) return
 
         viewModelScope.launch {
+            // Kiosk sync creates the local account without a PIN; the first
+            // parent-mode entry defines it instead of verifying against "".
+            if (!pinRepository.isPinSet()) {
+                pinRepository.setupPin(pin)
+                _uiState.update { it.copy(isVerified = true, error = null) }
+                return@launch
+            }
             when (val result = pinRepository.verifyPin(pin)) {
                 is PinVerificationResult.Success -> {
                     _uiState.update { it.copy(isVerified = true, error = null) }

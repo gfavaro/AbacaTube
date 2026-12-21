@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.github.gfavaro.abacatube.core.data.model.PinVerificationResult
 import io.github.gfavaro.abacatube.core.data.repository.PinRepository
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +27,7 @@ class PinEntryViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         pinRepository = mockk(relaxed = true)
+        coEvery { pinRepository.isPinSet() } returns true
         viewModel = PinEntryViewModel(pinRepository)
     }
 
@@ -80,6 +82,18 @@ class PinEntryViewModelTest {
         val state = viewModel.uiState.value
         assertThat(state.isLockedOut).isTrue()
         assertThat(state.lockoutSeconds).isEqualTo(30)
+    }
+
+    @Test
+    fun `no pin set defines pin on first entry`() = runTest(testDispatcher) {
+        coEvery { pinRepository.isPinSet() } returns false
+
+        enterPin("0000")
+        viewModel.onSubmit()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.isVerified).isTrue()
+        coVerify { pinRepository.setupPin("0000") }
     }
 
     @Test
