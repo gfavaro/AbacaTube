@@ -25,7 +25,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -40,6 +44,10 @@ fun ProfileSelectorScreen(
     onParentAccess: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val firstProfileFocus = remember { FocusRequester() }
+    LaunchedEffect(uiState.profiles.firstOrNull()?.id) {
+        if (uiState.profiles.isNotEmpty()) runCatching { firstProfileFocus.requestFocus() }
+    }
 
     Scaffold { padding ->
         Column(
@@ -52,7 +60,7 @@ fun ProfileSelectorScreen(
             Spacer(modifier = Modifier.height(48.dp))
 
             Text(
-                text = "Who's watching?",
+                text = "Quem vai assistir?",
                 style = MaterialTheme.typography.headlineMedium
             )
 
@@ -62,7 +70,7 @@ fun ProfileSelectorScreen(
                 CircularProgressIndicator()
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(220.dp),
                     contentPadding = PaddingValues(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -71,7 +79,9 @@ fun ProfileSelectorScreen(
                     items(uiState.profiles, key = { it.id }) { profile ->
                         ProfileCard(
                             profile = profile,
-                            onClick = { onProfileSelected(profile.id) }
+                            onClick = { onProfileSelected(profile.id) },
+                            modifier = if (profile.id == uiState.profiles.firstOrNull()?.id)
+                                Modifier.focusRequester(firstProfileFocus) else Modifier
                         )
                     }
                 }
@@ -85,7 +95,7 @@ fun ProfileSelectorScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Parent Mode")
+                    Text("Modo dos pais")
                 }
             }
         }
@@ -95,10 +105,11 @@ fun ProfileSelectorScreen(
 @Composable
 private fun ProfileCard(
     profile: KidProfile,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.clickable(onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

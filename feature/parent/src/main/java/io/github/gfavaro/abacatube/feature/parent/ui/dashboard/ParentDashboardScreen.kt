@@ -42,7 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,7 +78,7 @@ fun ParentDashboardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Parent Dashboard") },
+                title = { Text("Modo dos pais") },
                 navigationIcon = {
                     IconButton(
                         onClick = { uiState.selectedProfileId?.let { onBackToKidMode(it) } },
@@ -82,7 +86,7 @@ fun ParentDashboardScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Kid Mode"
+                            contentDescription = "Voltar para as crianças"
                         )
                     }
                 }
@@ -160,6 +164,10 @@ private fun DashboardContent(
     onBrowseSeries: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // D-pad starts on the first action, not on the profile row or back arrow.
+    val firstActionFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstActionFocus.requestFocus() } }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -169,13 +177,13 @@ private fun DashboardContent(
     ) {
         // Profile selector section
         Text(
-            text = "Kid Profiles",
+            text = "Perfis das crianças",
             style = MaterialTheme.typography.titleMedium
         )
 
         if (uiState.profiles.isEmpty()) {
             Text(
-                text = "No kid profiles yet",
+                text = "Ainda não há perfis",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -191,80 +199,83 @@ private fun DashboardContent(
 
         // Action cards
         Text(
-            text = "Actions",
+            text = "Ações",
             style = MaterialTheme.typography.titleMedium
-        )
-
-        ActionCard(
-            icon = Icons.AutoMirrored.Filled.List,
-            title = "Manage Whitelist",
-            subtitle = "View and edit whitelisted content for the selected profile",
-            onClick = onOpenWhitelistManager,
-            enabled = uiState.selectedProfileId != null
-        )
-
-        ActionCard(
-            icon = Icons.Default.Search,
-            title = "Browse YouTube",
-            subtitle = "Browse YouTube and add content to the whitelist",
-            onClick = onOpenBrowser,
-            enabled = uiState.selectedProfileId != null
         )
 
         if (showXtreamSource) {
             ActionCard(
                 icon = Icons.Default.Search,
-                title = "Browse series",
-                subtitle = "Add series from your connected server to the whitelist",
+                title = "Séries do servidor",
+                subtitle = "Adicionar séries do servidor conectado à lista das crianças",
                 onClick = onBrowseSeries,
-                enabled = uiState.selectedProfileId != null
+                enabled = uiState.selectedProfileId != null,
+                modifier = Modifier.focusRequester(firstActionFocus)
             )
         }
 
         ActionCard(
+            icon = Icons.AutoMirrored.Filled.List,
+            title = "Lista das crianças",
+            subtitle = "Ver e editar o que o perfil selecionado pode assistir",
+            onClick = onOpenWhitelistManager,
+            enabled = uiState.selectedProfileId != null,
+            modifier = if (showXtreamSource) Modifier else Modifier.focusRequester(firstActionFocus)
+        )
+
+        ActionCard(
+            icon = Icons.Default.Search,
+            title = "Buscar no YouTube",
+            subtitle = "Navegar no YouTube e adicionar à lista",
+            onClick = onOpenBrowser,
+            enabled = uiState.selectedProfileId != null
+        )
+
+
+        ActionCard(
             icon = Icons.Default.Bedtime,
-            title = "Sleep Mode",
-            subtitle = "Set a background sleep timer",
+            title = "Hora de dormir",
+            subtitle = "Programar o timer para dormir",
             onClick = onOpenSleepMode,
             enabled = uiState.selectedProfileId != null
         )
 
         ActionCard(
             icon = Icons.Default.Settings,
-            title = "Edit Profile",
-            subtitle = "Change name, avatar, and daily time limit",
+            title = "Editar perfil",
+            subtitle = "Nome, avatar e limite diário de tempo",
             onClick = onEditProfile,
             enabled = uiState.selectedProfileId != null
         )
 
         ActionCard(
             icon = Icons.Default.QueryStats,
-            title = "Watch Stats",
-            subtitle = "View watch time statistics for the selected profile",
+            title = "Tempo assistido",
+            subtitle = "Estatísticas do perfil selecionado",
             onClick = onWatchStats,
             enabled = uiState.selectedProfileId != null
         )
 
         ActionCard(
             icon = Icons.Default.SwapHoriz,
-            title = "Export / Import",
-            subtitle = "Backup or restore profiles and whitelisted content",
+            title = "Exportar / importar",
+            subtitle = "Backup ou restauração de perfis e listas",
             onClick = onExportImport,
             enabled = uiState.parentAccountId != null
         )
 
         ActionCard(
             icon = Icons.Default.PersonAdd,
-            title = "Create Profile",
-            subtitle = "Add a new kid profile",
+            title = "Novo perfil",
+            subtitle = "Adicionar um perfil de criança",
             onClick = onCreateProfile,
             enabled = true
         )
 
         ActionCard(
             icon = Icons.Default.Lock,
-            title = "Change PIN",
-            subtitle = "Update your parent access PIN",
+            title = "Trocar PIN",
+            subtitle = "Atualizar o PIN dos pais",
             onClick = onChangePin,
             enabled = true
         )
@@ -272,8 +283,8 @@ private fun DashboardContent(
         if (showXtreamSource) {
             ActionCard(
                 icon = Icons.Default.Settings,
-                title = "Series source",
-                subtitle = "Connect an Xtream server for series",
+                title = "Fonte de séries",
+                subtitle = "Conectar o servidor de séries (Xtream)",
                 onClick = onXtreamSettings,
                 enabled = true
             )
@@ -281,8 +292,8 @@ private fun DashboardContent(
 
         ActionCard(
             icon = Icons.Default.Info,
-            title = "About",
-            subtitle = "App info, license, and support",
+            title = "Sobre",
+            subtitle = "Versão, licença e créditos",
             onClick = onAbout,
             enabled = true
         )
@@ -293,7 +304,7 @@ private fun DashboardContent(
             onClick = onBackToKidMode,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Back to Kid Mode")
+            Text("Voltar para as crianças")
         }
     }
 }
@@ -371,10 +382,11 @@ private fun ActionCard(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
-    enabled: Boolean
+    enabled: Boolean,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick),
         colors = CardDefaults.cardColors(

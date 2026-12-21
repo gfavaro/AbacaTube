@@ -1,5 +1,6 @@
 package io.github.gfavaro.abacatube.feature.xtream.kid
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,10 +32,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,13 +59,24 @@ fun XtreamSeriesDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Land on the first episode, ready for OK; only once, so switching
+    // season later does not steal focus from the season chip.
+    val firstEpisodeFocus = remember { FocusRequester() }
+    var initialFocusDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.isLoading, state.episodes.firstOrNull()?.id) {
+        if (!state.isLoading && state.episodes.isNotEmpty() && !initialFocusDone) {
+            initialFocusDone = true
+            runCatching { firstEpisodeFocus.requestFocus() }
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
                     }
                 }
             )
@@ -72,7 +92,7 @@ fun XtreamSeriesDetailScreen(
                 ) {
                     Text(state.error.orEmpty(), style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = viewModel::retry) { Text("Try again") }
+                    Button(onClick = viewModel::retry) { Text("Tentar de novo") }
                 }
 
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -106,22 +126,33 @@ fun XtreamSeriesDetailScreen(
                                     FilterChip(
                                         selected = season.number == state.selectedSeason,
                                         onClick = { viewModel.selectSeason(season.number) },
-                                        label = { Text("Season ${season.number}") }
+                                        label = { Text("Temporada ${season.number}") }
                                     )
                                 }
                             }
                         }
                     }
                     if (state.seasons.isEmpty()) {
-                        item { Text("No episodes yet.", modifier = Modifier.padding(16.dp)) }
+                        item { Text("Ainda não há episódios aqui.", modifier = Modifier.padding(16.dp)) }
                     }
                     items(state.episodes, key = { it.id }) { episode ->
+                        var focused by remember { mutableStateOf(false) }
                         ListItem(
                             headlineContent = {
                                 Text("${episode.number}. ${episode.title}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                             },
                             leadingContent = { Icon(Icons.Default.PlayArrow, contentDescription = null) },
-                            modifier = Modifier.clickable { onEpisodeClick(episode.id) }
+                            modifier = Modifier
+                                .then(
+                                    if (episode.id == state.episodes.firstOrNull()?.id)
+                                        Modifier.focusRequester(firstEpisodeFocus) else Modifier
+                                )
+                                .onFocusChanged { focused = it.isFocused }
+                                .background(
+                                    if (focused) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .clickable { onEpisodeClick(episode.id) }
                         )
                     }
                 }

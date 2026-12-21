@@ -32,8 +32,25 @@ data class XtreamCatalogUiState(
     val series: List<XtreamSeries> = emptyList(),
     val whitelistedSeriesIds: Set<String> = emptySet(),
     val error: String? = null,
-    val message: String? = null
-)
+    val message: String? = null,
+    val query: String = ""
+) {
+    /** Categories matching the filter text (accent/case-insensitive). */
+    val visibleCategories: List<XtreamSeriesCategory>
+        get() = categories.filter { matchesQuery(it.name, query) }
+
+    /** Series in the open category matching the filter text. */
+    val visibleSeries: List<XtreamSeries>
+        get() = series.filter { matchesQuery(it.name, query) }
+}
+
+private fun normalizeForSearch(text: String): String =
+    java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase()
+
+private fun matchesQuery(name: String, query: String): Boolean =
+    query.isBlank() || normalizeForSearch(name).contains(normalizeForSearch(query.trim()))
 
 @HiltViewModel(assistedFactory = XtreamCatalogViewModel.Factory::class)
 class XtreamCatalogViewModel @AssistedInject constructor(
@@ -49,6 +66,9 @@ class XtreamCatalogViewModel @AssistedInject constructor(
     }
 
     private val _uiState = MutableStateFlow(XtreamCatalogUiState())
+
+    /** Whitelist row per series id, so a tap on an added series can remove it again. */
+    private var whitelistedItems: Map<String, io.github.gfavaro.abacatube.core.data.model.WhitelistItem> = emptyMap()
     val uiState: StateFlow<XtreamCatalogUiState> = _uiState.asStateFlow()
 
     init {
@@ -63,7 +83,7 @@ class XtreamCatalogViewModel @AssistedInject constructor(
 
     fun selectCategory(category: XtreamSeriesCategory) {
         val creds = store.credentials.value ?: return
-        _uiState.update { it.copy(selectedCategory = category, series = emptyList(), isLoading = true, error = null) }
+        _uiState.update { it.copy(selectedCategory = category, series = emptyList(), isLoading = true, error = null, query = "") }
         viewModelScope.launch {
             try {
                 val series = api.getSeries(creds, category.id)
@@ -75,7 +95,24 @@ class XtreamCatalogViewModel @AssistedInject constructor(
     }
 
     fun clearCategory() {
-        _uiState.update { it.copy(selectedCategory = null, series = emptyList(), error = null) }
+        _uiState.update { it.copy(selectedCategory = null, series = emptyList(), error = null, query = "") }
+    }
+
+    fun onQueryChanged(query: String) = _uiState.update { it.copy(query = query) }
+
+    fun clearQuery() = _uiState.update { it.copy(query = "") }
+
+    /** One OK on a series card adds it; OK again removes it (undo in place). */
+    fun toggleSeries(series: XtreamSeries) {
+        val existing = whitelistedItems[series.seriesId]
+        if (existing == null) {
+            addSeries(series)
+        } else {
+            viewModelScope.launch {
+                whitelistRepository.removeItem(existing)
+                _uiState.update { it.copy(message = "Removido da lista: ${series.name}") }
+            }
+        }
     }
 
     fun addSeries(series: XtreamSeries) {
@@ -83,7 +120,7 @@ class XtreamCatalogViewModel @AssistedInject constructor(
             val message = when (val result = whitelistRepository.addXtreamSeries(
                 profileId, series.seriesId, series.name, series.coverUrl
             )) {
-                is AppResult.Success -> "Added ${series.name}"
+                is AppResult.Success -> "Adicionado à lista: ${series.name}"
                 is AppResult.Error -> result.message
             }
             _uiState.update { it.copy(message = message) }
@@ -137,8 +174,10 @@ class XtreamCatalogViewModel @AssistedInject constructor(
         viewModelScope.launch {
             whitelistRepository.getItemsByProfileAndType(profileId, WhitelistItemType.XTREAM_SERIES)
                 .collect { items ->
-                    val ids = items.mapNotNull { XtreamWhitelistIds.seriesIdOrNull(it.youtubeId) }.toSet()
-                    _uiState.update { it.copy(whitelistedSeriesIds = ids) }
+                    whitelistedItems = items.mapNotNull { item ->
+                        XtreamWhitelistIds.seriesIdOrNull(item.youtubeId)?.let { it to item }
+                    }.toMap()
+                    _uiState.update { it.copy(whitelistedSeriesIds = whitelistedItems.keys) }
                 }
         }
     }

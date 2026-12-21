@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- **TV navigation pass (1.2.1)**: kid home starts focused on the first card
+  and Back from a show returns focus/scroll to the same card; the Séries
+  shelf moved up right after Continue watching. Parent catalog gained a
+  name filter for categories/series, the whole series card adds/removes
+  with OK, and focus returns to the opened category. Series page lands on
+  the first episode, PIN keypad starts focused and accepts remote number
+  keys, parent dashboard starts on "Séries do servidor", and the main
+  parent/series labels are now in Portuguese
+
+### Changed
 - **Rebranded to AbacaTube**: app name, sign-in and About screens, this
   repository, and now its own application id / package name
   (`io.github.gfavaro.abacatube`). AbacaTube is a fork of YouTubeWhitelist

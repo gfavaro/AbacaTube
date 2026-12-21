@@ -3,6 +3,11 @@ package io.github.gfavaro.abacatube.feature.kid.ui.home
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.border
@@ -264,10 +269,40 @@ private fun KidHomeContent(
     onCuratedShowClick: ((playlistId: String, playlistTitle: String, groupKey: String, groupTitle: String) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    // Scroll position and the last focused card survive opening a show and
+    // coming back (NavHost saves this state), so Back lands where the child
+    // left off instead of at the top with no focus.
+    val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    var lastFocusedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusRequester = remember { FocusRequester() }
+    val firstKey = when {
+        uiState.continueWatching.isNotEmpty() -> "continue:${uiState.continueWatching.first().id}"
+        onSeriesClick != null && uiState.series.isNotEmpty() -> "series:${uiState.series.first().id}"
+        uiState.curatedSections.any { it.groups.isNotEmpty() } ->
+            uiState.curatedSections.first { it.groups.isNotEmpty() }.let { "curated:${it.playlistId}:${it.groups.first().key}" }
+        uiState.channels.isNotEmpty() -> "channel:${uiState.channels.first().id}"
+        uiState.recentVideos.isNotEmpty() -> "video:${uiState.recentVideos.first().id}"
+        uiState.playlists.isNotEmpty() -> "playlist:${uiState.playlists.first().id}"
+        else -> null
+    }
+    val allKeys = buildSet {
+        uiState.continueWatching.forEach { add("continue:${it.id}") }
+        uiState.series.forEach { add("series:${it.id}") }
+        uiState.curatedSections.forEach { section -> section.groups.forEach { add("curated:${section.playlistId}:${it.key}") } }
+        uiState.channels.forEach { add("channel:${it.id}") }
+        uiState.recentVideos.forEach { add("video:${it.id}") }
+        uiState.playlists.forEach { add("playlist:${it.id}") }
+    }
+    val focusTargetKey = lastFocusedKey?.takeIf { it in allKeys } ?: firstKey
+    LaunchedEffect(focusTargetKey) {
+        if (focusTargetKey != null) runCatching { focusRequester.requestFocus() }
+    }
+    val onCardFocused: (String) -> Unit = { lastFocusedKey = it }
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -319,8 +354,34 @@ private fun KidHomeContent(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            ItemGrid(uiState.continueWatching.take(4)) { video ->
+            ItemGrid(
+                uiState.continueWatching.take(4),
+                keyPrefix = "continue",
+                focusTargetKey = focusTargetKey,
+                focusRequester = focusRequester,
+                onItemFocused = onCardFocused
+            ) { video ->
                 onVideoClick(video.youtubeId, video.title, video.channelTitle)
+            }
+        }
+
+
+        // Series (Xtream favorites) right after Continue watching: on the TV
+        // this is the main shelf, not the last one after channels/videos.
+        if (onSeriesClick != null && uiState.series.isNotEmpty()) {
+            Text(
+                text = "Séries",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+            )
+            ItemGrid(
+                uiState.series,
+                keyPrefix = "series",
+                focusTargetKey = focusTargetKey,
+                focusRequester = focusRequester,
+                onItemFocused = onCardFocused
+            ) { series ->
+                onSeriesClick(series.youtubeId, series.title, series.thumbnailUrl)
             }
         }
 
@@ -383,7 +444,12 @@ private fun KidHomeContent(
                                                     group.title
                                                 )
                                             },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).homeCardFocus(
+                                                key = "curated:${section.playlistId}:${group.key}",
+                                                focusTargetKey = focusTargetKey,
+                                                focusRequester = focusRequester,
+                                                onFocused = onCardFocused
+                                            )
                                         )
                                     }
                                     repeat(perRow - rowItems.size) {
@@ -418,7 +484,12 @@ private fun KidHomeContent(
                             ChannelCard(
                                 channel = channel,
                                 onClick = { onChannelClick(channel.youtubeId, channel.title, channel.thumbnailUrl) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).homeCardFocus(
+                                    key = "channel:${channel.id}",
+                                    focusTargetKey = focusTargetKey,
+                                    focusRequester = focusRequester,
+                                    onFocused = onCardFocused
+                                )
                             )
                         }
                         // Keep the last row's tiles the same width as the others
@@ -437,7 +508,13 @@ private fun KidHomeContent(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            ItemGrid(uiState.recentVideos) { video ->
+            ItemGrid(
+                uiState.recentVideos,
+                keyPrefix = "video",
+                focusTargetKey = focusTargetKey,
+                focusRequester = focusRequester,
+                onItemFocused = onCardFocused
+            ) { video ->
                 onVideoClick(video.youtubeId, video.title, video.channelTitle)
             }
         }
@@ -449,20 +526,14 @@ private fun KidHomeContent(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
             )
-            ItemGrid(uiState.playlists) { playlist ->
+            ItemGrid(
+                uiState.playlists,
+                keyPrefix = "playlist",
+                focusTargetKey = focusTargetKey,
+                focusRequester = focusRequester,
+                onItemFocused = onCardFocused
+            ) { playlist ->
                 onPlaylistClick(playlist.youtubeId, playlist.title, playlist.thumbnailUrl)
-            }
-        }
-
-        // Series section
-        if (onSeriesClick != null && uiState.series.isNotEmpty()) {
-            Text(
-                text = "Series",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-            )
-            ItemGrid(uiState.series) { series ->
-                onSeriesClick(series.youtubeId, series.title, series.thumbnailUrl)
             }
         }
 
@@ -474,6 +545,10 @@ private fun KidHomeContent(
 @Composable
 private fun ItemGrid(
     items: List<WhitelistItem>,
+    keyPrefix: String,
+    focusTargetKey: String?,
+    focusRequester: FocusRequester,
+    onItemFocused: (String) -> Unit,
     onItemClick: (WhitelistItem) -> Unit
 ) {
     val perRow = if (LocalKioskMode.current) 4 else 2
@@ -490,7 +565,12 @@ private fun ItemGrid(
                     ChannelCard(
                         channel = item,
                         onClick = { onItemClick(item) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).homeCardFocus(
+                            key = "$keyPrefix:${item.id}",
+                            focusTargetKey = focusTargetKey,
+                            focusRequester = focusRequester,
+                            onFocused = onItemFocused
+                        )
                     )
                 }
                 repeat(perRow - rowItems.size) {
@@ -624,3 +704,17 @@ private fun ShowCard(
     }
 }
 
+
+
+/**
+ * Marks a home card as the initial/restored focus target and reports focus
+ * so returning from a detail screen lands back on the same card.
+ */
+private fun Modifier.homeCardFocus(
+    key: String,
+    focusTargetKey: String?,
+    focusRequester: FocusRequester,
+    onFocused: (String) -> Unit
+): Modifier = this
+    .then(if (key == focusTargetKey) Modifier.focusRequester(focusRequester) else Modifier)
+    .onFocusChanged { if (it.hasFocus) onFocused(key) }

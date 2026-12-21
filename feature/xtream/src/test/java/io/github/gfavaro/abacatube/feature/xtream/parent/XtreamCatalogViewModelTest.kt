@@ -173,8 +173,58 @@ class XtreamCatalogViewModelTest {
         advanceUntilIdle()
         vm.addSeries(bluey)
         advanceUntilIdle()
-        assertThat(vm.uiState.value.message).isEqualTo("Added Bluey")
+        assertThat(vm.uiState.value.message).isEqualTo("Adicionado à lista: Bluey")
         vm.dismissMessage()
         assertThat(vm.uiState.value.message).isNull()
+    }
+
+    @Test
+    fun `filter narrows categories and series ignoring accents and case`() = runTest(testDispatcher) {
+        val pocoyo = XtreamSeries("7", "Pocoyó", "", "", "", "1")
+        coEvery { api.getSeries(creds, "1") } returns listOf(bluey, pocoyo)
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.onQueryChanged("DESEN")
+        assertThat(vm.uiState.value.visibleCategories.map { it.name }).containsExactly("Desenhos")
+        vm.onQueryChanged("nada")
+        assertThat(vm.uiState.value.visibleCategories).isEmpty()
+
+        vm.clearQuery()
+        vm.selectCategory(XtreamSeriesCategory("1", "Desenhos"))
+        advanceUntilIdle()
+        vm.onQueryChanged("pocoyo")
+        assertThat(vm.uiState.value.visibleSeries).containsExactly(pocoyo)
+
+        // Leaving the category clears the filter for the category list.
+        vm.clearCategory()
+        assertThat(vm.uiState.value.query).isEmpty()
+        assertThat(vm.uiState.value.visibleCategories).isNotEmpty()
+    }
+
+    @Test
+    fun `toggleSeries removes an already whitelisted series`() = runTest(testDispatcher) {
+        val item = WhitelistItem("i", "p1", WhitelistItemType.XTREAM_SERIES, "xtream:series:99", "Bluey", "", null, 0L)
+        every { whitelist.getItemsByProfileAndType("p1", WhitelistItemType.XTREAM_SERIES) } returns flowOf(listOf(item))
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.toggleSeries(bluey)
+        advanceUntilIdle()
+        coVerify { whitelist.removeItem(item) }
+        assertThat(vm.uiState.value.message).isEqualTo("Removido da lista: Bluey")
+    }
+
+    @Test
+    fun `toggleSeries adds a series that is not whitelisted yet`() = runTest(testDispatcher) {
+        coEvery { whitelist.addXtreamSeries("p1", "99", "Bluey", "http://img/c.jpg") } returns
+            AppResult.Success(WhitelistItem("i", "p1", WhitelistItemType.XTREAM_SERIES, "xtream:series:99", "Bluey", "", null, 0L))
+        val vm = vm()
+        advanceUntilIdle()
+
+        vm.toggleSeries(bluey)
+        advanceUntilIdle()
+        coVerify { whitelist.addXtreamSeries("p1", "99", "Bluey", "http://img/c.jpg") }
+        coVerify(exactly = 0) { whitelist.removeItem(any()) }
     }
 }

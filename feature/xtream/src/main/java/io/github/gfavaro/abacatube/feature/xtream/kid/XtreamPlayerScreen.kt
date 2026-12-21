@@ -66,7 +66,7 @@ fun XtreamPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                playbackError = "This episode can't be played right now."
+                playbackError = "Este episódio não pode ser reproduzido agora."
             }
         }
         player.addListener(listener)
@@ -106,7 +106,7 @@ fun XtreamPlayerScreen(
             )
 
             blocked -> MessageOverlay(
-                text = if (state.isSleepTimerExpired) "Sleep time. Good night!" else "Time is up for today!",
+                text = if (state.isSleepTimerExpired) "Hora de dormir. Boa noite!" else "Acabou o tempo de hoje!",
                 onBack = onNavigateBack
             )
 
@@ -123,12 +123,12 @@ fun XtreamPlayerScreen(
                     modifier = Modifier.fillMaxSize()
                 )
                 IconButton(onClick = onNavigateBack, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar", tint = Color.White)
                 }
                 if (state.hasNext || state.hasPrevious) {
                     Column(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                        if (state.hasPrevious) Button(onClick = viewModel::playPrevious) { Text("Previous") }
-                        if (state.hasNext) Button(onClick = viewModel::playNext) { Text("Next") }
+                        if (state.hasPrevious) Button(onClick = viewModel::playPrevious) { Text("Anterior") }
+                        if (state.hasNext) Button(onClick = viewModel::playNext) { Text("Próximo") }
                     }
                 }
             }
@@ -144,7 +144,7 @@ private fun MessageOverlay(text: String, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(text, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-        Button(onClick = onBack, modifier = Modifier.padding(top = 16.dp)) { Text("Back") }
+        Button(onClick = onBack, modifier = Modifier.padding(top = 16.dp)) { Text("Voltar") }
     }
 }
 

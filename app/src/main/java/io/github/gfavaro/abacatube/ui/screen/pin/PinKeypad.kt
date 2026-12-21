@@ -14,6 +14,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,13 +30,17 @@ fun PinKeypad(
     modifier: Modifier = Modifier,
     submitEnabled: Boolean = true
 ) {
+    // D-pad starts on "1" (top-left), always in the same place.
+    val firstDigitFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstDigitFocus.requestFocus() } }
+
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Row 1: 1, 2, 3
-        KeypadRow(digits = listOf(1, 2, 3), onDigit = onDigit)
+        KeypadRow(digits = listOf(1, 2, 3), onDigit = onDigit, firstDigitFocus = firstDigitFocus)
         // Row 2: 4, 5, 6
         KeypadRow(digits = listOf(4, 5, 6), onDigit = onDigit)
         // Row 3: 7, 8, 9
@@ -48,7 +56,7 @@ fun PinKeypad(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = "Backspace",
+                    contentDescription = "Apagar",
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -62,7 +70,7 @@ fun PinKeypad(
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
-                    contentDescription = "Submit",
+                    contentDescription = "Confirmar PIN",
                     tint = if (submitEnabled) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -77,13 +85,19 @@ fun PinKeypad(
 @Composable
 private fun KeypadRow(
     digits: List<Int>,
-    onDigit: (Int) -> Unit
+    onDigit: (Int) -> Unit,
+    firstDigitFocus: FocusRequester? = null
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        digits.forEach { digit ->
-            DigitButton(digit = digit, onClick = onDigit)
+        digits.forEachIndexed { index, digit ->
+            DigitButton(
+                digit = digit,
+                onClick = onDigit,
+                modifier = if (index == 0 && firstDigitFocus != null)
+                    Modifier.focusRequester(firstDigitFocus) else Modifier
+            )
         }
     }
 }
@@ -91,11 +105,12 @@ private fun KeypadRow(
 @Composable
 private fun DigitButton(
     digit: Int,
-    onClick: (Int) -> Unit
+    onClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     FilledTonalButton(
         onClick = { onClick(digit) },
-        modifier = Modifier.size(72.dp),
+        modifier = modifier.size(72.dp),
         shape = CircleShape
     ) {
         Text(
