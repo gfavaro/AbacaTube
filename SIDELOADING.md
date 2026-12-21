@@ -79,7 +79,7 @@ Expected output: `Success`
 
 ```bash
 /opt/homebrew/share/android-commandlinetools/platform-tools/adb uninstall \
-  io.github.degipe.youtubewhitelist
+  io.github.gfavaro.abacatube
 ```
 
 ---

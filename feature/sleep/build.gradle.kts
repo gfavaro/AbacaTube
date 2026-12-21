@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.degipe.youtubewhitelist.feature.sleep"
+    namespace = "io.github.gfavaro.abacatube.feature.sleep"
     compileSdk = 35
 
     defaultConfig {

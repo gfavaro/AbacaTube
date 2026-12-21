@@ -12,29 +12,29 @@
 }
 
 # Keep @Serializable classes and their generated serializers
--keep,includedescriptorclasses class io.github.degipe.youtubewhitelist.**$$serializer { *; }
--keepclassmembers class io.github.degipe.youtubewhitelist.** {
+-keep,includedescriptorclasses class io.github.gfavaro.abacatube.**$$serializer { *; }
+-keepclassmembers class io.github.gfavaro.abacatube.** {
     *** Companion;
 }
--keepclasseswithmembers class io.github.degipe.youtubewhitelist.** {
+-keepclasseswithmembers class io.github.gfavaro.abacatube.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
 # Navigation Compose Route classes (type-safe navigation needs serialization at runtime)
--keep class io.github.degipe.youtubewhitelist.navigation.Route { *; }
--keep class io.github.degipe.youtubewhitelist.navigation.Route$* { *; }
+-keep class io.github.gfavaro.abacatube.navigation.Route { *; }
+-keep class io.github.gfavaro.abacatube.navigation.Route$* { *; }
 
 # Export/Import DTOs (JSON serialization)
--keep class io.github.degipe.youtubewhitelist.core.export.model.** { *; }
+-keep class io.github.gfavaro.abacatube.core.export.model.** { *; }
 
 # YouTube API DTOs (Retrofit + kotlinx-serialization converter)
--keep class io.github.degipe.youtubewhitelist.core.network.dto.** { *; }
+-keep class io.github.gfavaro.abacatube.core.network.dto.** { *; }
 
 # oEmbed DTOs (Retrofit + kotlinx-serialization converter)
--keep class io.github.degipe.youtubewhitelist.core.network.oembed.** { *; }
+-keep class io.github.gfavaro.abacatube.core.network.oembed.** { *; }
 
 # Invidious API DTOs (kotlinx-serialization)
--keep class io.github.degipe.youtubewhitelist.core.network.invidious.** { *; }
+-keep class io.github.gfavaro.abacatube.core.network.invidious.** { *; }
 
 # ===== WebView JavaScript Bridges =====
 # @Keep + @JavascriptInterface — explicit rules as belt-and-suspenders
@@ -46,10 +46,10 @@
 
 # ===== Retrofit =====
 # Keep Retrofit service interface methods (annotations are read via reflection)
--keep,allowobfuscation interface io.github.degipe.youtubewhitelist.core.network.api.YouTubeApiService {
+-keep,allowobfuscation interface io.github.gfavaro.abacatube.core.network.api.YouTubeApiService {
     <methods>;
 }
--keep,allowobfuscation interface io.github.degipe.youtubewhitelist.core.network.oembed.OEmbedService {
+-keep,allowobfuscation interface io.github.gfavaro.abacatube.core.network.oembed.OEmbedService {
     <methods>;
 }
 # Keep Retrofit annotation parameters
@@ -66,8 +66,8 @@
 # ===== Room =====
 # Room entities and DAOs are processed by the annotation processor,
 # but keep entities to be safe with reflection-based tools
--keep class io.github.degipe.youtubewhitelist.core.database.entity.** { *; }
--keep class io.github.degipe.youtubewhitelist.core.database.dao.** { *; }
+-keep class io.github.gfavaro.abacatube.core.database.entity.** { *; }
+-keep class io.github.gfavaro.abacatube.core.database.dao.** { *; }
 
 # ===== Tink / Security Crypto =====
 # ErrorProne annotations used by Google Tink (via security-crypto) are compile-time only

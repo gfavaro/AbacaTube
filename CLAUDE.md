@@ -31,7 +31,7 @@ Whitelist-based YouTube client for kids. Android app (Kotlin + Jetpack Compose) 
 ```
 
 ## Package Convention
-`io.github.degipe.youtubewhitelist.<module>.<layer>`
+`io.github.gfavaro.abacatube.<module>.<layer>`
 
 ## Development Principles
 - **Language**: Communicate in Hungarian, documentation in English

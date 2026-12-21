@@ -89,12 +89,12 @@ restrictions), see [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 
 ### A note on the application id
 
-AbacaTube deliberately keeps the upstream application id
-(`io.github.degipe.youtubewhitelist`, plus `.sideload` / `.debug` suffixes)
-and Kotlin package name. Changing the application id would make Android
-treat AbacaTube as a brand-new app: existing installs could not upgrade in
-place and would lose profiles, PIN, whitelists, and saved credentials.
-The visible name is AbacaTube; the id stays for upgrade continuity.
+AbacaTube uses its own application id
+(`io.github.gfavaro.abacatube`, plus `.sideload` / `.debug` suffixes)
+and Kotlin package name. Android treats it as a brand-new app, separate
+from upstream YouTubeWhitelist: it installs clean, without migrating
+profiles, PIN, whitelists, or saved credentials from the old app.
+Export from the old app first if you want to keep a whitelist.
 
 ## Tech Stack
 

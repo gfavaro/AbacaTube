@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.degipe.youtubewhitelist.feature.kid"
+    namespace = "io.github.gfavaro.abacatube.feature.kid"
     compileSdk = 35
 
     defaultConfig {

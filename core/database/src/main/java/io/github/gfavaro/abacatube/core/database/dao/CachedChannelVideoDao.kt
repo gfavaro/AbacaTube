@@ -1,0 +1,33 @@
+package io.github.gfavaro.abacatube.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import androidx.room.Transaction
+import io.github.gfavaro.abacatube.core.database.entity.CachedChannelVideoEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface CachedChannelVideoDao {
+
+    @Query("SELECT * FROM cached_channel_videos WHERE channelId = :channelId ORDER BY position ASC")
+    fun getVideosByChannel(channelId: String): Flow<List<CachedChannelVideoEntity>>
+
+    @Query("SELECT * FROM cached_channel_videos WHERE channelId = :channelId AND title LIKE '%' || :query || '%' ORDER BY position ASC")
+    fun searchVideosInChannel(channelId: String, query: String): Flow<List<CachedChannelVideoEntity>>
+
+    @Upsert
+    suspend fun upsertAll(videos: List<CachedChannelVideoEntity>)
+
+    @Query("DELETE FROM cached_channel_videos WHERE channelId = :channelId")
+    suspend fun deleteByChannel(channelId: String)
+
+    @Transaction
+    suspend fun replaceVideos(channelId: String, videos: List<CachedChannelVideoEntity>) {
+        deleteByChannel(channelId)
+        upsertAll(videos)
+    }
+
+    @Query("SELECT MAX(position) FROM cached_channel_videos WHERE channelId = :channelId")
+    suspend fun getMaxPosition(channelId: String): Int?
+}

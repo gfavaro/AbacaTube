@@ -17,7 +17,7 @@ val localProperties = Properties().apply {
 }
 
 android {
-    namespace = "io.github.degipe.youtubewhitelist"
+    namespace = "io.github.gfavaro.abacatube"
     compileSdk = 35
 
     signingConfigs {
@@ -37,13 +37,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.degipe.youtubewhitelist"
+        applicationId = "io.github.gfavaro.abacatube"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
-        testInstrumentationRunner = "io.github.degipe.youtubewhitelist.HiltTestRunner"
+        testInstrumentationRunner = "io.github.gfavaro.abacatube.HiltTestRunner"
 
         // YouTube Data API v3 key
         // Priority: local.properties > built-in key

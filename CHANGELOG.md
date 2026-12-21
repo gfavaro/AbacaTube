@@ -8,10 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **Rebranded to AbacaTube**: app name, sign-in and About screens, and this
-  repository. AbacaTube is a fork of YouTubeWhitelist by Péter Dégi (GPLv3);
-  the application id and package name are kept unchanged so existing
-  installs upgrade in place without losing profiles, PIN, or credentials
+- **Rebranded to AbacaTube**: app name, sign-in and About screens, this
+  repository, and now its own application id / package name
+  (`io.github.gfavaro.abacatube`). AbacaTube is a fork of YouTubeWhitelist
+  by Péter Dégi (GPLv3), credited in the About screen. The new id installs
+  clean, side by side with the old app; profiles, PIN, whitelists, and
+  credentials do not migrate automatically
 - About screen now shows the real installed version, links to the AbacaTube
   repository, and credits the upstream project and author
 

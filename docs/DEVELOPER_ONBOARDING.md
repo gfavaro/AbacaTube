@@ -161,7 +161,7 @@ YouTubeWhitelist/
 ├── app/                          # Main application module
 │   ├── src/main/java/.../
 │   │   ├── MainActivity.kt       # Single Activity, hosts Compose NavHost
-│   │   ├── YouTubeWhitelistApp.kt # Hilt Application class
+│   │   ├── AbacaTubeApp.kt # Hilt Application class
 │   │   ├── navigation/
 │   │   │   ├── Route.kt          # Type-safe navigation routes (sealed interface)
 │   │   │   └── AppNavigation.kt  # NavHost with all composable routes
@@ -262,13 +262,13 @@ YouTubeWhitelist/
 
 All packages follow this pattern:
 ```
-io.github.degipe.youtubewhitelist.<module>.<layer>
+io.github.gfavaro.abacatube.<module>.<layer>
 ```
 
 Examples:
-- `io.github.degipe.youtubewhitelist.core.data.repository`
-- `io.github.degipe.youtubewhitelist.feature.kid.ui.home`
-- `io.github.degipe.youtubewhitelist.core.database.entity`
+- `io.github.gfavaro.abacatube.core.data.repository`
+- `io.github.gfavaro.abacatube.feature.kid.ui.home`
+- `io.github.gfavaro.abacatube.core.database.entity`
 
 ---
 
@@ -350,7 +350,7 @@ when (val result = repository.addItemFromUrl(profileId, url)) {
 
 The application entry point. Contains:
 - `MainActivity` — Single Activity with `setContent { AppNavigation() }`
-- `YouTubeWhitelistApp` — `@HiltAndroidApp` application class
+- `AbacaTubeApp` — `@HiltAndroidApp` application class
 - Navigation graph (`Route.kt`, `AppNavigation.kt`)
 - App-level screens: Splash, SignIn, PIN Setup/Entry/Change, Profile Creation/Selector
 - `ApiKeyModule` — Provides API keys from `BuildConfig` to Hilt
@@ -1208,7 +1208,7 @@ Run all tests:        ./gradlew test
 Run module tests:     ./gradlew :feature:kid:test
 Clean build:          ./gradlew clean
 
-Package:              io.github.degipe.youtubewhitelist
+Package:              io.github.gfavaro.abacatube
 Min SDK:              26
 Target SDK:           35
 JDK:                  17
